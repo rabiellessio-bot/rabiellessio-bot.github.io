@@ -1,0 +1,1576 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Neon Runner — Corsa nello Spazio</title>
+  <meta name="description" content="Neon Runner: gioco arcade 3D cyberpunk in un unico file HTML (Three.js + Tailwind CSS)." />
+
+  <!-- ===== ADSENSE H5 GAMES ADS =====
+       1) Sostituisci ca-pub-XXXXXXXXXXXXXXXX con il tuo ID editore AdSense.
+       2) Tieni data-adbreak-test="on" finché provi (annunci di prova); toglilo in produzione. -->
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-XXXXXXXXXXXXXXXX" data-ad-frequency-hint="120s" data-adbreak-test="on" crossorigin="anonymous"></script>
+  <script>window.adsbygoogle = window.adsbygoogle || []; var adBreak = adConfig = function (o) { window.adsbygoogle.push(o); };</script>
+
+  <!-- Tailwind CSS via CDN (UI / HUD) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['Orbitron', 'sans-serif'],
+            sans: ['"Space Grotesk"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            void: '#05030c',
+            neoncyan: '#22d3ee',
+            neonpink: '#ff2bd6',
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Font (Google Fonts) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800;900&family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet" />
+
+  <style>
+    /* =====================================================================
+       STILI GLOBALI — sfondo scuro, effetti neon, scanline, animazioni UI
+       ===================================================================== */
+    html, body { margin: 0; height: 100%; background: #05030c; overflow: hidden; }
+    body { font-family: 'Space Grotesk', sans-serif; color: #e0f2fe; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+    #stage { position: fixed; inset: 0; touch-action: none; cursor: grab; }
+    #stage:active { cursor: grabbing; }
+    #stage canvas { display: block; }
+
+    .vignette { background: radial-gradient(ellipse at center, transparent 55%, rgba(5, 3, 12, 0.75) 100%); }
+    .scanlines { background: repeating-linear-gradient(to bottom, rgba(255,255,255,0.9) 0px, rgba(255,255,255,0.9) 1px, transparent 1px, transparent 3px); mix-blend-mode: overlay; }
+
+    .glow-cyan { text-shadow: 0 0 8px rgba(34, 211, 238, 0.85), 0 0 24px rgba(34, 211, 238, 0.45); }
+    .glow-pink { text-shadow: 0 0 8px rgba(255, 43, 214, 0.85), 0 0 26px rgba(255, 43, 214, 0.5); }
+    .glow-red  { text-shadow: 0 0 10px rgba(244, 63, 94, 0.9), 0 0 32px rgba(244, 63, 94, 0.55); }
+
+    .glass { background: rgba(8, 10, 24, 0.62); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(34, 211, 238, 0.22); box-shadow: 0 0 24px rgba(34, 211, 238, 0.08), inset 0 0 0 1px rgba(255,255,255,0.02); }
+
+    /* Titolo con leggero "flicker" stile insegna al neon */
+    .title-neon { background: linear-gradient(100deg, #67e8f9 0%, #22d3ee 35%, #ff2bd6 70%, #f472b6 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 14px rgba(255, 43, 214, 0.45)) drop-shadow(0 0 4px rgba(34, 211, 238, 0.6)); animation: flicker 6s infinite; }
+    @keyframes flicker { 0%, 92%, 100% { opacity: 1; } 93% { opacity: 0.55; } 94% { opacity: 1; } 96% { opacity: 0.7; } 97% { opacity: 1; } }
+
+    /* Pulsanti neon con micro-animazioni (solo proprietà mirate, niente transition: all) */
+    .btn-neon { position: relative; font-family: 'Orbitron', sans-serif; letter-spacing: 0.22em; color: #04141a; background: linear-gradient(90deg, #22d3ee, #67e8f9); box-shadow: 0 0 0 1px rgba(103,232,249,0.6), 0 0 28px rgba(34, 211, 238, 0.45); transition: transform 160ms ease, box-shadow 220ms ease, filter 220ms ease; }
+    .btn-neon:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px rgba(103,232,249,0.9), 0 0 44px rgba(34, 211, 238, 0.75); filter: brightness(1.08); }
+    .btn-neon:active { transform: translateY(1px) scale(0.98); }
+    .btn-ghost { font-family: 'Orbitron', sans-serif; letter-spacing: 0.2em; color: #f9a8d4; border: 1px solid rgba(255, 43, 214, 0.5); background: rgba(255, 43, 214, 0.06); transition: transform 160ms ease, background-color 200ms ease, box-shadow 200ms ease; }
+    .btn-ghost:hover { transform: translateY(-2px); background: rgba(255, 43, 214, 0.14); box-shadow: 0 0 26px rgba(255, 43, 214, 0.35); }
+    .icon-btn { transition: transform 150ms ease, border-color 200ms ease, background-color 200ms ease, color 200ms ease; }
+    .icon-btn:hover { transform: translateY(-1px); border-color: rgba(34, 211, 238, 0.7); background-color: rgba(34, 211, 238, 0.12); color: #fff; }
+    .icon-btn:active { transform: scale(0.94); }
+
+    .keycap { min-width: 2.1rem; height: 2.1rem; padding: 0 0.5rem; display: inline-flex; align-items: center; justify-content: center; border-radius: 0.5rem; font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; color: #cffafe; background: linear-gradient(180deg, #141a33, #0a0e1f); border: 1px solid rgba(34, 211, 238, 0.35); box-shadow: 0 3px 0 #04060f, 0 0 12px rgba(34, 211, 238, 0.15); }
+
+    .screen { transition: opacity 320ms ease, transform 320ms ease; }
+    .screen.hidden-screen { opacity: 0; transform: translateY(12px); pointer-events: none; }
+
+    /* Toast centrale (es. "+25", "Scudo attivato") */
+    .toast-pop { animation: toastPop 1100ms ease forwards; }
+    @keyframes toastPop { 0% { opacity: 0; transform: translate(-50%, 10px) scale(0.85); } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.05); } 70% { opacity: 1; transform: translate(-50%, -6px) scale(1); } 100% { opacity: 0; transform: translate(-50%, -22px) scale(0.98); } }
+
+    .score-bump { animation: bump 260ms ease; }
+    @keyframes bump { 0% { transform: scale(1); } 40% { transform: scale(1.12); } 100% { transform: scale(1); } }
+
+    .record-badge { animation: recordPulse 1.2s ease-in-out infinite; }
+    @keyframes recordPulse { 0%, 100% { box-shadow: 0 0 0 1px rgba(251,191,36,0.6), 0 0 16px rgba(251,191,36,0.3); } 50% { box-shadow: 0 0 0 1px rgba(251,191,36,1), 0 0 32px rgba(251,191,36,0.65); } }
+
+    .loader-bar { animation: load 1.2s ease-in-out infinite; }
+    @keyframes load { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+
+    .pu-dot { width: 0.7rem; height: 0.7rem; border-radius: 9999px; display: inline-block; }
+
+    @media (prefers-reduced-motion: reduce) { .title-neon, .record-badge, .loader-bar { animation: none; } }
+  </style>
+</head>
+
+<body>
+  <!-- Contenitore del canvas WebGL (Three.js inserisce qui il <canvas>) -->
+  <div id="stage" data-testid="game-canvas-stage"></div>
+
+  <!-- Overlay decorativi: vignettatura + scanline CRT -->
+  <div class="vignette pointer-events-none fixed inset-0"></div>
+  <div class="scanlines pointer-events-none fixed inset-0 opacity-[0.05]"></div>
+
+  <!-- ================= BARRA SUPERIORE (sempre visibile) ================= -->
+  <div class="fixed right-3 top-3 z-30 flex items-center gap-2 sm:right-5 sm:top-5">
+    <div class="glass flex overflow-hidden rounded-lg font-mono text-xs" role="group" aria-label="Lingua / Language">
+      <button id="lang-it" data-testid="lang-toggle-it-button" class="icon-btn px-3 py-2" aria-label="Italiano">IT</button>
+      <button id="lang-en" data-testid="lang-toggle-en-button" class="icon-btn px-3 py-2" aria-label="English">EN</button>
+    </div>
+    <button id="btn-mute" data-testid="mute-toggle-button" class="icon-btn glass flex h-9 w-9 items-center justify-center rounded-lg text-cyan-200" aria-label="Audio">
+      <svg id="icon-sound" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>
+      <svg id="icon-muted" class="hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/></svg>
+    </button>
+    <button id="btn-pause" data-testid="pause-button" class="icon-btn glass hidden h-9 w-9 items-center justify-center rounded-lg text-cyan-200" aria-label="Pausa">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="4" width="5" height="16" rx="1"/></svg>
+    </button>
+    <button id="btn-fullscreen" data-testid="fullscreen-button" class="icon-btn glass flex h-9 w-9 items-center justify-center rounded-lg text-cyan-200" aria-label="Fullscreen">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6"/></svg>
+    </button>
+  </div>
+
+  <!-- ============================ HUD ============================ -->
+  <div id="hud" class="screen hidden-screen pointer-events-none fixed inset-0 z-20">
+    <!-- Punteggio -->
+    <div class="glass absolute left-3 top-3 rounded-xl px-4 py-3 sm:left-5 sm:top-5 sm:px-5">
+      <div class="font-mono text-[10px] uppercase tracking-[0.3em] text-cyan-300/80" data-i18n="score">Punteggio</div>
+      <div id="hud-score" data-testid="hud-score" class="font-mono text-3xl font-bold leading-tight text-white glow-cyan sm:text-5xl">0</div>
+      <div class="mt-1 flex gap-4 font-mono text-[11px] text-slate-300">
+        <span><span class="text-pink-300/90" data-i18n="best">Record</span> <span id="hud-best" data-testid="hud-best" class="text-white">0</span></span>
+        <span><span class="text-amber-300/90" data-i18n="coins">Monete</span> <span id="hud-coins" data-testid="hud-coins" class="text-white">0</span></span>
+      </div>
+    </div>
+
+    <!-- Power-up attivi -->
+    <div id="hud-powerups" data-testid="hud-powerups" class="absolute left-3 top-[132px] flex w-44 flex-col gap-2 sm:left-5 sm:top-[150px]"></div>
+
+    <!-- Velocimetro -->
+    <div class="glass absolute bottom-4 left-1/2 w-[min(420px,86vw)] -translate-x-1/2 rounded-xl px-4 py-2.5">
+      <div class="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.28em]">
+        <span class="text-cyan-300/80" data-i18n="speed">Velocità</span>
+        <span id="hud-speed" data-testid="hud-speed" class="text-white">0 km/h</span>
+      </div>
+      <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-800/80">
+        <div id="hud-speed-bar" class="h-full rounded-full" style="width:0%; background: linear-gradient(90deg,#22d3ee,#ff2bd6); box-shadow: 0 0 12px rgba(255,43,214,0.6);"></div>
+      </div>
+    </div>
+
+    <div id="toast" data-testid="game-toast" class="absolute left-1/2 top-[24%] whitespace-nowrap font-display text-xl font-extrabold tracking-[0.2em] opacity-0 sm:text-3xl"></div>
+  </div>
+
+  <!-- ============================ MENU ============================ -->
+  <div id="menu" data-testid="start-screen" class="screen fixed inset-0 z-20 flex items-center">
+    <div class="ml-[5vw] mr-4 max-w-xl sm:ml-[7vw]">
+      <div class="mb-4 inline-flex items-center gap-2 rounded-full border border-pink-400/40 bg-pink-500/10 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.3em] text-pink-200">
+        <span class="pu-dot" style="background:#ff2bd6; box-shadow:0 0 10px #ff2bd6; width:.45rem; height:.45rem"></span>
+        <span data-i18n="tagline">Corsa nello Spazio</span>
+      </div>
+      <h1 class="font-display text-5xl font-black leading-[0.95] tracking-wider sm:text-7xl [@media(max-height:560px)]:text-5xl">
+        <span class="title-neon block">NEON</span>
+        <span class="title-neon block">RUNNER</span>
+      </h1>
+      <p class="mt-4 max-w-md text-sm leading-relaxed text-slate-300 sm:text-base [@media(max-height:560px)]:hidden" data-i18n="intro">Pilota la tua navicella sulla griglia al neon, schiva gli ostacoli rossi e raccogli monete e potenziamenti. Più sopravvivi, più vai veloce.</p>
+
+      <div class="mt-5 flex items-center gap-3 font-mono text-xs text-slate-300">
+        <span class="uppercase tracking-[0.25em] text-pink-300/90" data-i18n="best">Record</span>
+        <span id="menu-best" data-testid="menu-best-score" class="text-lg text-white glow-pink">0</span>
+      </div>
+
+      <div class="mt-6 flex flex-wrap items-center gap-3">
+        <button id="btn-play" data-testid="play-game-button" class="btn-neon rounded-xl px-8 py-4 text-sm font-extrabold sm:text-base" disabled>
+          <span data-i18n="loading" id="play-label">Caricamento…</span>
+        </button>
+        <button id="btn-shop" data-testid="shop-button" class="btn-ghost rounded-xl px-6 py-4 text-xs font-bold sm:text-sm"><span data-i18n="shop">Negozio</span></button>
+        <span class="hidden font-mono text-[11px] text-slate-400 sm:inline" data-i18n="pressStart">o premi SPAZIO / INVIO</span>
+      </div>
+
+      <!-- Legenda comandi -->
+      <div class="glass mt-7 rounded-2xl p-4 [@media(max-height:560px)]:mt-4 [@media(max-height:560px)]:p-3">
+        <div class="mb-3 font-mono text-[10px] uppercase tracking-[0.3em] text-cyan-300/80" data-i18n="controls">Comandi</div>
+        <div class="flex flex-wrap items-center gap-2 text-xs text-slate-300">
+          <span class="keycap">←</span><span class="keycap">→</span>
+          <span class="mx-1 text-slate-500">/</span>
+          <span class="keycap">A</span><span class="keycap">D</span>
+          <span class="mx-1 text-slate-500">/</span>
+          <span class="keycap">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
+          </span>
+          <span data-i18n="drag">trascina mouse / dito</span>
+          <span class="mx-1 text-slate-500">·</span>
+          <span class="keycap">P</span><span data-i18n="pauseKey">pausa</span>
+        </div>
+        <div class="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-xs text-slate-300 [@media(max-height:560px)]:hidden">
+          <div class="flex items-center gap-2"><span class="pu-dot" style="background:#fbbf24; box-shadow:0 0 10px #fbbf24"></span><span data-i18n="legendCoin">Moneta +25</span></div>
+          <div class="flex items-center gap-2"><span class="pu-dot" style="background:#22d3ee; box-shadow:0 0 10px #22d3ee"></span><span data-i18n="legendShield">Scudo: assorbe un urto</span></div>
+          <div class="flex items-center gap-2"><span class="pu-dot" style="background:#ff2bd6; box-shadow:0 0 10px #ff2bd6"></span><span data-i18n="legendMagnet">Magnete: attira le monete</span></div>
+          <div class="flex items-center gap-2"><span class="pu-dot" style="background:#34d399; box-shadow:0 0 10px #34d399"></span><span data-i18n="legendMulti">Punti x2 per 9 secondi</span></div>
+          <div class="col-span-2 flex items-center gap-2"><span class="pu-dot" style="background:#fb923c; box-shadow:0 0 10px #fb923c"></span><span data-i18n="legendNova">Nova: distrugge gli ostacoli</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================ PAUSA ============================ -->
+  <div id="pause" data-testid="pause-screen" class="screen hidden-screen fixed inset-0 z-30 flex items-center justify-center bg-[#05030c]/50">
+    <div class="glass rounded-2xl px-10 py-8 text-center">
+      <div class="font-display text-4xl font-black tracking-[0.3em] text-white glow-cyan" data-i18n="paused">PAUSA</div>
+      <button id="btn-resume" data-testid="resume-game-button" class="btn-neon mt-6 rounded-xl px-8 py-3 text-sm font-extrabold"><span data-i18n="resume">Riprendi</span></button>
+    </div>
+  </div>
+
+  <!-- ========================== GAME OVER ========================== -->
+  <div id="gameover" data-testid="game-over-screen" class="screen hidden-screen fixed inset-0 z-30 flex items-center justify-center bg-[#05030c]/55 px-4">
+    <div class="glass w-full max-w-md rounded-2xl p-6 sm:p-8" style="border-color: rgba(244,63,94,0.35); box-shadow: 0 0 40px rgba(244,63,94,0.15);">
+      <div class="font-mono text-[10px] uppercase tracking-[0.35em] text-rose-300/80" data-i18n="crashed">Navicella distrutta</div>
+      <div class="mt-1 font-display text-4xl font-black tracking-[0.12em] text-rose-400 glow-red sm:text-5xl">GAME OVER</div>
+      <div id="new-record" data-testid="new-record-badge" class="record-badge mt-4 hidden w-fit rounded-full bg-amber-400/10 px-3 py-1 font-mono text-[11px] uppercase tracking-[0.25em] text-amber-300" data-i18n="newRecord">Nuovo record!</div>
+
+      <div class="mt-5 grid grid-cols-2 gap-3">
+        <div class="col-span-2 rounded-xl border border-cyan-400/20 bg-cyan-400/5 p-4">
+          <div class="font-mono text-[10px] uppercase tracking-[0.3em] text-cyan-300/80" data-i18n="score">Punteggio</div>
+          <div id="final-score" data-testid="final-score" class="font-mono text-5xl font-bold text-white glow-cyan">0</div>
+        </div>
+        <div class="rounded-xl border border-pink-400/20 bg-pink-400/5 p-3">
+          <div class="font-mono text-[10px] uppercase tracking-[0.25em] text-pink-300/80" data-i18n="best">Record</div>
+          <div id="final-best" data-testid="final-best" class="font-mono text-xl text-white">0</div>
+        </div>
+        <div class="rounded-xl border border-amber-400/20 bg-amber-400/5 p-3">
+          <div class="font-mono text-[10px] uppercase tracking-[0.25em] text-amber-300/80" data-i18n="coins">Monete</div>
+          <div id="final-coins" data-testid="final-coins" class="font-mono text-xl text-white">0</div>
+        </div>
+        <div class="col-span-2 rounded-xl border border-slate-400/15 bg-slate-400/5 p-3">
+          <div class="font-mono text-[10px] uppercase tracking-[0.25em] text-slate-300/80" data-i18n="distance">Distanza</div>
+          <div id="final-distance" data-testid="final-distance" class="font-mono text-xl text-white">0 m</div>
+        </div>
+      </div>
+
+      <button id="btn-double" data-testid="double-credits-button" class="btn-ghost mt-4 hidden w-full rounded-xl px-5 py-3 text-xs font-bold"><span data-i18n="watchDouble">Guarda un video: crediti x2</span></button>
+
+      <div class="mt-6 flex flex-wrap gap-3">
+        <button id="btn-retry" data-testid="retry-game-button" class="btn-neon flex-1 rounded-xl px-6 py-3.5 text-sm font-extrabold"><span data-i18n="retry">Riprova</span></button>
+        <button id="btn-menu" data-testid="back-to-menu-button" class="btn-ghost rounded-xl px-5 py-3.5 text-xs font-bold"><span data-i18n="menu">Menu</span></button>
+      </div>
+      <div class="mt-3 font-mono text-[11px] text-slate-400" data-i18n="retryHint">Premi SPAZIO / INVIO per ripartire</div>
+    </div>
+  </div>
+
+  <!-- ============================ NEGOZIO ============================ -->
+  <div id="shop" data-testid="shop-screen" class="screen hidden-screen fixed inset-0 z-30 flex items-center justify-center bg-[#05030c]/65 px-3">
+    <div class="glass max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl p-5 sm:p-7">
+      <div class="flex items-center justify-between gap-3">
+        <div class="font-display text-2xl font-black tracking-[0.2em] text-white glow-pink" data-i18n="shop">Negozio</div>
+        <div class="font-mono text-xs uppercase tracking-[0.2em] text-amber-300"><span data-i18n="credits">Crediti</span> <span id="shop-wallet" class="text-xl text-white">0</span></div>
+      </div>
+      <div id="shop-list" class="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2"></div>
+      <button id="btn-shop-close" class="btn-neon mt-6 w-full rounded-xl px-6 py-3 text-sm font-extrabold"><span data-i18n="back">Indietro</span></button>
+    </div>
+  </div>
+
+  <!-- ===================== SCHERMATA DI ERRORE ===================== -->
+  <div id="error" data-testid="webgl-error" class="fixed inset-0 z-40 hidden items-center justify-center p-6 text-center">
+    <div class="glass max-w-md rounded-2xl p-6">
+      <div class="font-display text-xl text-rose-300">WebGL</div>
+      <p class="mt-2 text-sm text-slate-300" id="error-text">Impossibile caricare Three.js o WebGL non disponibile. Controlla la connessione internet.</p>
+    </div>
+  </div>
+
+  <!-- Three.js r128 + moduli di post-processing (bloom) via CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+
+  <script>
+  (function () {
+    'use strict';
+
+    /* =======================================================================
+       0. UTILITÀ E PERSISTENZA
+       localStorage può essere bloccato (iframe sandbox, modalità privata):
+       ogni accesso è protetto da try/catch.
+       ======================================================================= */
+    const LS = { best: 'neon_runner_high_score', lang: 'neon_runner_lang', muted: 'neon_runner_muted', save: 'neon_runner_save' };
+    const store = {
+      get(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } },
+      set(k, v) { try { window.localStorage.setItem(k, String(v)); } catch (e) { /* ignora */ } },
+    };
+    const $ = (id) => document.getElementById(id);
+    const rand = (a, b) => a + Math.random() * (b - a);
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const shuffle = (arr) => { for (let i = arr.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; };
+
+    if (typeof THREE === 'undefined') {
+      $('error').classList.remove('hidden'); $('error').classList.add('flex');
+      return;
+    }
+
+    /* =======================================================================
+       1. TRADUZIONI (Italiano / English)
+       Ogni elemento con data-i18n="chiave" viene aggiornato da applyLang().
+       ======================================================================= */
+    const I18N = {
+      it: {
+        tagline: 'Corsa nello Spazio', intro: 'Pilota la tua navicella sulla griglia al neon, schiva gli ostacoli rossi e raccogli monete e potenziamenti. Più sopravvivi, più vai veloce.',
+        play: 'Gioca', loading: 'Caricamento…', pressStart: 'o premi SPAZIO / INVIO', controls: 'Comandi', drag: 'trascina mouse / dito', pauseKey: 'pausa',
+        legendCoin: 'Moneta +25', legendShield: 'Scudo: assorbe un urto', legendMagnet: 'Magnete: attira le monete', legendMulti: 'Punti x2 per 9 secondi',
+        score: 'Punteggio', best: 'Record', coins: 'Monete', speed: 'Velocità', distance: 'Distanza',
+        paused: 'PAUSA', resume: 'Riprendi', crashed: 'Navicella distrutta', newRecord: 'Nuovo record!', retry: 'Riprova', menu: 'Menu', retryHint: 'Premi SPAZIO / INVIO per ripartire',
+        shield: 'Scudo', magnet: 'Magnete', multi: 'Punti x2', shieldOn: 'SCUDO ATTIVO', shieldOff: 'SCUDO DISTRUTTO', magnetOn: 'MAGNETE', multiOn: 'PUNTI x2', go: 'VIA!', faster: 'VELOCITÀ +', active: 'attivo',
+        legendNova: 'Nova: distrugge gli ostacoli', watchDouble: 'Guarda un video: crediti x2', shop: 'Negozio', credits: 'Crediti', back: 'Indietro', equip: 'Equipaggia', equipped: 'In uso', buy: 'Compra', lvl: 'Liv.', maxed: 'MAX', earned: 'crediti', upDur: 'Power-up più lunghi', upDurD: '+2,5 s di durata per livello', upShield: 'Scudo iniziale', upShieldD: 'Parti ogni partita con lo scudo', near: 'SFIORATO', novaOn: 'NOVA!',
+        errorText: 'Impossibile avviare WebGL. Prova con un browser moderno.',
+      },
+      en: {
+        tagline: 'Space Race', intro: 'Pilot your ship across the neon grid, dodge the red obstacles and grab coins and power-ups. The longer you survive, the faster you go.',
+        play: 'Play', loading: 'Loading…', pressStart: 'or press SPACE / ENTER', controls: 'Controls', drag: 'drag mouse / finger', pauseKey: 'pause',
+        legendCoin: 'Coin +25', legendShield: 'Shield: absorbs one hit', legendMagnet: 'Magnet: pulls in coins', legendMulti: 'x2 points for 9 seconds',
+        score: 'Score', best: 'Best', coins: 'Coins', speed: 'Speed', distance: 'Distance',
+        paused: 'PAUSED', resume: 'Resume', crashed: 'Ship destroyed', newRecord: 'New record!', retry: 'Retry', menu: 'Menu', retryHint: 'Press SPACE / ENTER to restart',
+        shield: 'Shield', magnet: 'Magnet', multi: 'x2 Points', shieldOn: 'SHIELD UP', shieldOff: 'SHIELD BROKEN', magnetOn: 'MAGNET', multiOn: 'x2 POINTS', go: 'GO!', faster: 'SPEED UP', active: 'active',
+        legendNova: 'Nova: blasts all obstacles', watchDouble: 'Watch a video: double credits', shop: 'Shop', credits: 'Credits', back: 'Back', equip: 'Equip', equipped: 'Equipped', buy: 'Buy', lvl: 'Lv.', maxed: 'MAX', earned: 'credits', upDur: 'Longer power-ups', upDurD: '+2.5 s duration per level', upShield: 'Starting shield', upShieldD: 'Begin every run with a shield', near: 'CLOSE CALL', novaOn: 'NOVA!',
+        errorText: 'Unable to start WebGL. Try a modern browser.',
+      },
+    };
+    let lang = store.get(LS.lang) || ((navigator.language || 'it').toLowerCase().startsWith('it') ? 'it' : 'en');
+    if (!I18N[lang]) lang = 'it';
+    const t = (k) => I18N[lang][k] || k;
+    let assetsReady = false;
+
+    function applyLang() {
+      document.documentElement.lang = lang;
+      document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
+      $('play-label').textContent = assetsReady ? t('play') : t('loading');
+      $('lang-it').className = 'icon-btn px-3 py-2 ' + (lang === 'it' ? 'bg-cyan-400/20 text-white' : 'text-slate-400');
+      $('lang-en').className = 'icon-btn px-3 py-2 ' + (lang === 'en' ? 'bg-cyan-400/20 text-white' : 'text-slate-400');
+      renderPowerupHud(true);
+    }
+    function setLang(l) { if (!I18N[l]) return; lang = l; store.set(LS.lang, l); applyLang(); }
+
+    /* =======================================================================
+       2. AUDIO SINTETIZZATO (Web Audio API) — nessun file esterno.
+       L'AudioContext si crea al primo gesto dell'utente (policy dei browser).
+       ======================================================================= */
+    const Audio = {
+      ctx: null, master: null, muted: store.get(LS.muted) === '1', engine: null,
+      init() {
+        if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        this.ctx = new AC();
+        this.master = this.ctx.createGain();
+        this.master.gain.value = this.muted ? 0 : 0.7;
+        this.master.connect(this.ctx.destination);
+      },
+      setMuted(m) {
+        this.muted = m; store.set(LS.muted, m ? '1' : '0');
+        if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.7, this.ctx.currentTime, 0.05);
+      },
+      // Nota singola con inviluppo e glissando opzionale
+      tone(freq, dur, type, vol, slideTo, delay) {
+        if (!this.ctx) return;
+        const t0 = this.ctx.currentTime + (delay || 0);
+        const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+        o.type = type || 'sine';
+        o.frequency.setValueAtTime(freq, t0);
+        if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(vol || 0.15, t0 + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        o.connect(g); g.connect(this.master);
+        o.start(t0); o.stop(t0 + dur + 0.05);
+      },
+      // Rumore bianco filtrato (esplosioni, impatti)
+      noise(dur, vol, fromHz, toHz) {
+        if (!this.ctx) return;
+        const t0 = this.ctx.currentTime;
+        const len = Math.floor(this.ctx.sampleRate * dur);
+        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+        const src = this.ctx.createBufferSource(); src.buffer = buf;
+        const f = this.ctx.createBiquadFilter(); f.type = 'lowpass';
+        f.frequency.setValueAtTime(fromHz, t0); f.frequency.exponentialRampToValueAtTime(toHz, t0 + dur);
+        const g = this.ctx.createGain(); g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        src.connect(f); f.connect(g); g.connect(this.master); src.start(t0);
+      },
+      // Ronzio continuo del motore: frequenza legata alla velocità
+      startEngine() {
+        if (!this.ctx || this.engine) return;
+        const o1 = this.ctx.createOscillator(), o2 = this.ctx.createOscillator();
+        const f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
+        o1.type = 'sawtooth'; o2.type = 'square'; o2.detune.value = 7;
+        f.type = 'lowpass'; f.frequency.value = 400; f.Q.value = 6;
+        g.gain.value = 0.0001; g.gain.setTargetAtTime(0.05, this.ctx.currentTime, 0.3);
+        o1.connect(f); o2.connect(f); f.connect(g); g.connect(this.master);
+        o1.start(); o2.start();
+        this.engine = { o1, o2, f, g };
+      },
+      updateEngine(speed) {
+        if (!this.engine) return;
+        const now = this.ctx.currentTime;
+        this.engine.o1.frequency.setTargetAtTime(40 + speed * 1.1, now, 0.1);
+        this.engine.o2.frequency.setTargetAtTime(20 + speed * 0.55, now, 0.1);
+        this.engine.f.frequency.setTargetAtTime(250 + speed * 14, now, 0.1);
+      },
+      stopEngine() {
+        if (!this.engine) return;
+        const e = this.engine; this.engine = null;
+        const now = this.ctx.currentTime;
+        e.g.gain.setTargetAtTime(0.0001, now, 0.15);
+        e.o1.stop(now + 0.8); e.o2.stop(now + 0.8);
+      },
+      sfx: {
+        start() { Audio.tone(180, 0.45, 'sawtooth', 0.12, 900); Audio.tone(360, 0.45, 'triangle', 0.08, 1400, 0.05); },
+        coin() { Audio.tone(988, 0.07, 'square', 0.06); Audio.tone(1480, 0.16, 'square', 0.06, null, 0.06); },
+        power() { [523, 659, 784, 1047, 1319].forEach((f, i) => Audio.tone(f, 0.14, 'triangle', 0.12, null, i * 0.055)); },
+        shieldBreak() { Audio.noise(0.45, 0.35, 5000, 300); Audio.tone(700, 0.35, 'square', 0.08, 120); },
+        crash() { Audio.noise(1.4, 0.6, 2400, 60); Audio.tone(160, 1.1, 'sawtooth', 0.22, 28); },
+        record() { [784, 988, 1175, 1568].forEach((f, i) => Audio.tone(f, 0.22, 'square', 0.07, null, 0.5 + i * 0.12)); },
+        click() { Audio.tone(1200, 0.05, 'square', 0.04); },
+        levelUp() { Audio.tone(440, 0.18, 'triangle', 0.08, 880); },
+        nova() { Audio.noise(0.9, 0.5, 6000, 200); Audio.tone(110, 0.6, 'sawtooth', 0.2, 880); Audio.tone(220, 0.8, 'triangle', 0.12, 1760, 0.05); },
+        near() { Audio.tone(1760, 0.08, 'triangle', 0.07, 2600); },
+      },
+    };
+
+    /* =======================================================================
+       3. SETUP THREE.JS — renderer, scena, camera, luci, ombre
+       ======================================================================= */
+    const Music = {
+      on: false, step: 0, next: 0, timer: 0,
+      start() { if (!Audio.ctx || this.on) return; this.on = true; this.step = 0; this.next = Audio.ctx.currentTime + 0.1; this.timer = setInterval(() => this.sched(), 30); },
+      stop() { this.on = false; clearInterval(this.timer); },
+      sched() {
+        if (!this.on) return;
+        const c = Audio.ctx;
+        if (state.mode !== 'playing') { this.next = c.currentTime + 0.1; return; }
+        const sd = 60 / (104 + clamp((state.speed - 28) / 58, 0, 1) * 40) / 4;     // il tempo accelera col gioco
+        while (this.next < c.currentTime + 0.15) { this.note(this.step, this.next - c.currentTime, sd); this.next += sd; this.step = (this.step + 1) % 64; }
+      },
+      note(i, d, sd) {
+        const root = [55, 43.65, 65.41, 49][(i >> 4) & 3], minor = ((i >> 4) & 3) < 1 || ((i >> 4) & 3) === 0;
+        if (i % 4 === 0) Audio.tone(150, 0.14, 'sine', 0.22, 42, d);                                   // cassa
+        if (i % 2 === 0) Audio.tone(root, sd * 1.9, 'sawtooth', 0.07, null, d);                         // basso
+        const semi = [0, 12, 7, 12, 3, 12, 7, 15][i % 8] + (((i >> 4) & 3) === 0 ? 0 : (i % 8 === 4 ? 1 : 0));
+        Audio.tone(root * 4 * Math.pow(2, semi / 12), sd * 1.2, 'square', 0.028, null, d);              // arpeggio
+        if (i % 2 === 1) Audio.tone(9000, 0.025, 'square', 0.012, null, d);                             // hi-hat
+      },
+    };
+    const stage = $('stage');
+    const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || window.innerWidth < 700;
+
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    } catch (e) {
+      $('error-text').textContent = t('errorText');
+      $('error').classList.remove('hidden'); $('error').classList.add('flex');
+      return;
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;                       // ombre attive
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;        // ombre morbide
+    stage.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const FOG_COLOR = 0x0a0518;
+    scene.background = new THREE.Color(FOG_COLOR);
+    scene.fog = new THREE.FogExp2(FOG_COLOR, 0.0105);       // nebbia: gli ostacoli emergono dal buio
+
+    const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.1, 900);
+    camera.position.set(0, 3.1, 7);
+
+    // Luci: ambiente tenue + direzionale (proietta le ombre) + PointLight che segue la navicella
+    scene.add(new THREE.HemisphereLight(0x7c6bff, 0x12001f, 0.55));
+    const sunLight = new THREE.DirectionalLight(0xd8ccff, 1.5);
+    sunLight.position.set(6, 14, 6);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(isMobile ? 1024 : 2048, isMobile ? 1024 : 2048);
+    sunLight.shadow.camera.left = -16; sunLight.shadow.camera.right = 16;
+    sunLight.shadow.camera.top = 22; sunLight.shadow.camera.bottom = -14;
+    sunLight.shadow.camera.near = 1; sunLight.shadow.camera.far = 60;
+    sunLight.shadow.bias = -0.0008;
+    sunLight.shadow.radius = 3;
+    scene.add(sunLight); scene.add(sunLight.target);
+
+    const shipLight = new THREE.PointLight(0x22d3ee, 1.8, 13, 1.6);   // luce dinamica azzurra
+    scene.add(shipLight);
+    const engineLight = new THREE.PointLight(0xff2bd6, 1.2, 7, 2);    // bagliore magenta dei motori
+    scene.add(engineLight);
+
+    // Post-processing: bloom per far "brillare" i materiali emissivi (se i moduli sono stati caricati)
+    let composer = null, bloomPass = null, fxPass = null;
+    const FxShader = {
+      uniforms: { tDiffuse: { value: null }, amt: { value: 0.001 }, time: { value: 0 } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform sampler2D tDiffuse; uniform float amt; uniform float time; varying vec2 vUv;' +
+        'float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + time) * 43758.5453); }' +
+        'void main(){ vec2 d = vUv - 0.5; float r = length(d); vec2 o = d * r * amt * 8.0;' +
+        ' vec3 c = vec3(texture2D(tDiffuse, vUv + o).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - o).b);' +
+        ' c *= 1.0 - smoothstep(0.35, 0.85, r) * 0.55; c += (h(vUv * 7.0) - 0.5) * 0.03; gl_FragColor = vec4(c, 1.0); }',
+    };
+    if (THREE.EffectComposer && THREE.RenderPass && THREE.UnrealBloomPass) {
+      try {
+        composer = new THREE.EffectComposer(renderer);
+        composer.addPass(new THREE.RenderPass(scene, camera));
+        bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), isMobile ? 0.6 : 0.72, 0.45, 0.42);
+        composer.addPass(bloomPass);
+        if (THREE.ShaderPass) { fxPass = new THREE.ShaderPass(FxShader); composer.addPass(fxPass); }
+      } catch (e) { composer = null; }
+    }
+
+    /* =======================================================================
+       4. TEXTURE PROCEDURALI (canvas 2D) — griglia neon, sprite luminoso
+       ======================================================================= */
+    function gridCanvas(withBase) {
+      const c = document.createElement('canvas'); c.width = c.height = 256;
+      const g = c.getContext('2d');
+      g.fillStyle = withBase ? '#241747' : '#000000';
+      g.fillRect(0, 0, 256, 256);
+      g.lineCap = 'square';
+      // linee orizzontali magenta
+      g.shadowBlur = 14; g.shadowColor = '#ff2bd6'; g.strokeStyle = withBase ? '#b8329f' : '#ff2bd6'; g.lineWidth = 5;
+      g.beginPath(); g.moveTo(0, 128); g.lineTo(256, 128); g.stroke();
+      // linee verticali azzurre
+      g.shadowColor = '#22d3ee'; g.strokeStyle = withBase ? '#2a9fb5' : '#22d3ee'; g.lineWidth = 4;
+      g.beginPath(); g.moveTo(128, 0); g.lineTo(128, 256); g.stroke();
+      return c;
+    }
+    function makeTex(canvas, rx, ry) {
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(rx, ry);
+      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      return tex;
+    }
+    function glowSprite(inner, outer) {
+      const c = document.createElement('canvas'); c.width = c.height = 128;
+      const g = c.getContext('2d');
+      const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+      grd.addColorStop(0, inner); grd.addColorStop(0.35, outer); grd.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = grd; g.fillRect(0, 0, 128, 128);
+      return new THREE.CanvasTexture(c);
+    }
+    const particleTex = glowSprite('rgba(255,255,255,1)', 'rgba(255,255,255,0.35)');
+    const redGlowTex = glowSprite('rgba(255,40,80,0.9)', 'rgba(255,20,60,0.25)');
+
+    /* =======================================================================
+       5. AMBIENTE — pavimento a griglia, binari neon, portali, sole synthwave,
+          montagne wireframe, stelle e cielo sfumato
+       ======================================================================= */
+    const GROUND_W = 160, GROUND_L = 420, CELL = 4;
+    const gridMap = makeTex(gridCanvas(true), GROUND_W / CELL, GROUND_L / CELL);
+    const gridEmis = makeTex(gridCanvas(false), GROUND_W / CELL, GROUND_L / CELL);
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(GROUND_W, GROUND_L),
+      new THREE.MeshStandardMaterial({ map: gridMap, emissiveMap: gridEmis, emissive: 0xffffff, emissiveIntensity: 0.78, roughness: 0.5, metalness: 0.25 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.z = -GROUND_L / 2 + 40;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const TRACK_HALF = 6.2;          // metà larghezza percorribile dalla navicella
+    // Binari laterali luminosi
+    [[-1, 0x22d3ee], [1, 0xff2bd6]].forEach(([side, col]) => {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, GROUND_L), new THREE.MeshBasicMaterial({ color: col }));
+      rail.position.set(side * (TRACK_HALF + 1.15), 0.08, ground.position.z);
+      scene.add(rail);
+      const strip = new THREE.Mesh(new THREE.PlaneGeometry(1.4, GROUND_L), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false }));
+      strip.rotation.x = -Math.PI / 2;
+      strip.position.set(side * (TRACK_HALF + 1.15), 0.02, ground.position.z);
+      scene.add(strip);
+    });
+
+    // Portali al neon che scorrono (danno la sensazione di velocità)
+    const GATE_SPACING = 26, GATE_COUNT = 12;
+    const gates = [];
+    const gateMatC = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+    const gateMatM = new THREE.MeshBasicMaterial({ color: 0xff2bd6 });
+    const pillarGeo = new THREE.BoxGeometry(0.28, 7, 0.28);
+    const beamGeo = new THREE.BoxGeometry(21, 0.22, 0.22);
+    for (let i = 0; i < GATE_COUNT; i++) {
+      const gGroup = new THREE.Group();
+      const mat = i % 2 ? gateMatM : gateMatC;
+      const p1 = new THREE.Mesh(pillarGeo, mat); p1.position.set(-10.5, 3.5, 0);
+      const p2 = new THREE.Mesh(pillarGeo, mat); p2.position.set(10.5, 3.5, 0);
+      const b = new THREE.Mesh(beamGeo, mat); b.position.set(0, 7, 0);
+      gGroup.add(p1, p2, b);
+      gGroup.position.z = -i * GATE_SPACING - 20;
+      scene.add(gGroup); gates.push(gGroup);
+    }
+
+    // Città cyberpunk ai lati: torri con finestre luminose, riciclate mentre scorrono
+    const city = [];
+    const bTex = (() => {
+      const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d');
+      g.fillStyle = '#000'; g.fillRect(0, 0, 64, 128);
+      const pal = ['#22d3ee', '#ff2bd6', '#fbbf24', '#a78bfa'];
+      for (let y = 4; y < 124; y += 8) for (let x = 4; x < 60; x += 8) if (Math.random() < 0.42) { g.fillStyle = pal[(Math.random() * 4) | 0]; g.fillRect(x, y, 4, 5); }
+      const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; return t;
+    })();
+    const bMat = new THREE.MeshStandardMaterial({ color: 0x0b0720, emissive: 0xffffff, emissiveMap: bTex, emissiveIntensity: 0.85, roughness: 0.7, metalness: 0.3 });
+    const bGeo = new THREE.BoxGeometry(1, 1, 1);
+    const placeBuilding = (b, z) => {
+      const side = Math.random() < 0.5 ? -1 : 1, w = rand(4, 9), h = rand(10, 52);
+      b.scale.set(w, h, rand(4, 9)); b.position.set(side * rand(15, 46), h / 2, z);
+    };
+    for (let i = 0; i < (isMobile ? 26 : 48); i++) {
+      const b = new THREE.Mesh(bGeo, bMat);
+      b.add(new THREE.LineSegments(new THREE.EdgesGeometry(bGeo), new THREE.LineBasicMaterial({ color: i % 2 ? 0x22d3ee : 0xff2bd6, transparent: true, opacity: 0.55 })));
+      placeBuilding(b, -rand(0, 330)); scene.add(b); city.push(b);
+    }
+
+    // Linee di velocità: scie sottili che sfrecciano ai lati
+    const streaks = [];
+    const strGeo = new THREE.BoxGeometry(0.03, 0.03, 5);
+    for (let i = 0; i < (isMobile ? 40 : 80); i++) {
+      const m = new THREE.Mesh(strGeo, new THREE.MeshBasicMaterial({ color: i % 2 ? 0x67e8f9 : 0xff7ae8, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }));
+      m.position.set(rand(-18, 18), rand(0.3, 8), -rand(0, 130)); scene.add(m); streaks.push(m);
+    }
+
+    // Pianeta con anello nel cielo
+    const planet = new THREE.Mesh(new THREE.SphereGeometry(55, 48, 32), new THREE.ShaderMaterial({
+      fog: false,
+      vertexShader: 'varying vec3 vN; varying vec3 vP; void main(){ vN = normalize(normalMatrix * normal); vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'varying vec3 vN; varying vec3 vP; void main(){ float l = clamp(dot(vN, normalize(vec3(-0.6, 0.5, 0.7))) * 0.5 + 0.5, 0.0, 1.0);' +
+        ' float b = sin(vP.y * 0.35) * 0.5 + 0.5 + sin(vP.y * 1.1 + sin(vP.x * 0.1) * 2.0) * 0.15; vec3 c = mix(vec3(0.15, 0.02, 0.35), vec3(0.95, 0.25, 0.8), b);' +
+        ' float rim = pow(1.0 - abs(vN.z), 3.0); gl_FragColor = vec4(c * (0.25 + 0.9 * l) + vec3(0.2, 0.6, 1.0) * rim * 0.6, 1.0); }',
+    }));
+    planet.position.set(-175, 125, -440); scene.add(planet);
+    const pRing = new THREE.Mesh(new THREE.RingGeometry(78, 108, 72), new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.32, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    pRing.position.copy(planet.position); pRing.rotation.set(1.25, 0.2, 0.35); scene.add(pRing);
+
+    // Cielo: sfera con gradiente verticale (non influenzata dalla nebbia)
+    const sky = new THREE.Mesh(
+      new THREE.SphereGeometry(600, 32, 16),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide, depthWrite: false, fog: false,
+        uniforms: { top: { value: new THREE.Color(0x02010a) }, mid: { value: new THREE.Color(0x1a0638) }, horizon: { value: new THREE.Color(0x5b0a4f) } },
+        vertexShader: 'varying vec3 vPos; void main(){ vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+        fragmentShader: 'uniform vec3 top; uniform vec3 mid; uniform vec3 horizon; varying vec3 vPos; void main(){ float h = normalize(vPos).y; vec3 c = mix(horizon, mid, smoothstep(-0.02, 0.18, h)); c = mix(c, top, smoothstep(0.18, 0.6, h)); gl_FragColor = vec4(c, 1.0); }',
+      })
+    );
+    scene.add(sky);
+
+    // Sole retrowave a strisce
+    const sunMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, fog: false,
+      uniforms: { uTime: { value: 0 } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: [
+        'varying vec2 vUv; uniform float uTime;',
+        'void main(){',
+        '  vec2 p = vUv - 0.5; float d = length(p);',
+        '  float edge = smoothstep(0.5, 0.485, d);',
+        '  vec3 col = mix(vec3(1.0, 0.12, 0.6), vec3(1.0, 0.86, 0.3), smoothstep(0.1, 0.95, vUv.y));',
+        '  float a = edge;',
+        '  if (vUv.y < 0.56) { float tt = (0.56 - vUv.y) / 0.56; float s = fract(vUv.y * 15.0 + uTime * 0.25); if (s < tt * 0.75) a = 0.0; }',
+        '  float halo = smoothstep(0.5, 0.2, d) * 0.0;',
+        '  gl_FragColor = vec4(col * 0.82, a + halo);',
+        '}'].join('\n'),
+    });
+    const sun = new THREE.Mesh(new THREE.PlaneGeometry(190, 190), sunMat);
+    sun.position.set(0, 52, -470);
+    scene.add(sun);
+    const sunHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowSprite('rgba(255,60,170,0.32)', 'rgba(255,40,150,0.1)'), fog: false, depthWrite: false, blending: THREE.AdditiveBlending }));
+    sunHalo.scale.set(420, 420, 1); sunHalo.position.set(0, 52, -480);
+    scene.add(sunHalo);
+
+    // Montagne wireframe sull'orizzonte
+    (function makeMountains() {
+      const geo = new THREE.PlaneGeometry(900, 140, 90, 14);
+      geo.rotateX(-Math.PI / 2);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), z = pos.getZ(i);
+        const side = clamp((Math.abs(x) - 30) / 90, 0, 1);
+        const depth = clamp((70 - z) / 140, 0, 1);
+        const h = side * (Math.sin(x * 0.05) * 0.5 + 0.8 + Math.random() * 0.9) * 38 * (0.35 + depth);
+        pos.setY(i, h);
+      }
+      geo.computeVertexNormals();
+      const solid = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x0b0420, fog: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+      const wire = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xc026d3, wireframe: true, fog: false, transparent: true, opacity: 0.55 }));
+      solid.position.z = wire.position.z = -420;
+      solid.position.y = wire.position.y = -0.5;
+      scene.add(solid, wire);
+    })();
+
+    // Campo stellare
+    (function makeStars() {
+      const N = 1400, arr = new Float32Array(N * 3);
+      for (let i = 0; i < N; i++) {
+        const th = Math.random() * Math.PI * 2, ph = Math.random() * Math.PI * 0.42;
+        const r = rand(380, 560);
+        arr[i * 3] = Math.cos(th) * Math.sin(ph) * r;
+        arr[i * 3 + 1] = Math.cos(ph) * r * 0.9 + 20;
+        arr[i * 3 + 2] = Math.sin(th) * Math.sin(ph) * r - 120;
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+      scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: true, fog: false, map: particleTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })));
+    })();
+
+    /* =======================================================================
+       6. NAVICELLA LOW-POLY (rivolta verso -Z)
+       ======================================================================= */
+    const ship = new THREE.Group();
+    const hullMat = new THREE.MeshStandardMaterial({ color: 0x1b2148, metalness: 0.85, roughness: 0.28, flatShading: true, emissive: 0x0b1030, emissiveIntensity: 0.6 });
+    const edgeCyan = new THREE.LineBasicMaterial({ color: 0x67e8f9 });
+    const edgePink = new THREE.LineBasicMaterial({ color: 0xff5ce1 });
+    function withEdges(mesh, mat) { mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 20), mat)); mesh.castShadow = true; return mesh; }
+
+    // Fusoliera: cono a 5 lati, appiattito
+    const fuseGeo = new THREE.ConeGeometry(0.42, 2.1, 5); fuseGeo.rotateX(-Math.PI / 2); fuseGeo.scale(1, 0.5, 1);
+    const fuselage = withEdges(new THREE.Mesh(fuseGeo, hullMat), edgeCyan);
+    ship.add(fuselage);
+
+    // Ali a delta (Shape estrusa)
+    const wingShape = new THREE.Shape();
+    wingShape.moveTo(0, -0.55); wingShape.lineTo(1.55, 0.72); wingShape.lineTo(1.25, 0.82); wingShape.lineTo(0, 0.55);
+    wingShape.lineTo(-1.25, 0.82); wingShape.lineTo(-1.55, 0.72); wingShape.closePath();
+    const wingGeo = new THREE.ExtrudeGeometry(wingShape, { depth: 0.07, bevelEnabled: false });
+    wingGeo.rotateX(Math.PI / 2); wingGeo.translate(0, -0.02, 0.1);
+    const wings = withEdges(new THREE.Mesh(wingGeo, hullMat), edgePink);
+    ship.add(wings);
+
+    // Deriva di coda
+    const finShape = new THREE.Shape(); finShape.moveTo(0, 0); finShape.lineTo(0.75, 0); finShape.lineTo(0.95, 0.55); finShape.lineTo(0.7, 0.55); finShape.closePath();
+    const finGeo = new THREE.ExtrudeGeometry(finShape, { depth: 0.05, bevelEnabled: false });
+    finGeo.rotateY(-Math.PI / 2); finGeo.translate(0.025, 0.1, 0.15);
+    ship.add(withEdges(new THREE.Mesh(finGeo, hullMat), edgeCyan));
+
+    // Cabina luminosa
+    const canopy = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 0), new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x22d3ee, emissiveIntensity: 1.6, flatShading: true, metalness: 0.2, roughness: 0.1 }));
+    canopy.scale.set(1, 0.6, 1.8); canopy.position.set(0, 0.17, -0.25);
+    ship.add(canopy);
+
+    // Motori + fiamme
+    const flames = [];
+    const flameMat = new THREE.MeshBasicMaterial({ color: 0xff2bd6, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false });
+    const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    [-0.32, 0.32].forEach((x) => {
+      const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.32, 8), hullMat);
+      nozzle.rotation.x = Math.PI / 2; nozzle.position.set(x, 0, 0.98); nozzle.castShadow = true;
+      ship.add(nozzle);
+      const core = new THREE.Mesh(new THREE.CircleGeometry(0.11, 12), coreMat); core.position.set(x, 0, 1.15); ship.add(core);
+      const flameGeo = new THREE.ConeGeometry(0.12, 1, 10); flameGeo.rotateX(Math.PI / 2); flameGeo.translate(0, 0, 0.5);
+      const flame = new THREE.Mesh(flameGeo, flameMat); flame.position.set(x, 0, 1.12);
+      ship.add(flame); flames.push(flame);
+    });
+
+    // Luci di posizione sulle punte delle ali
+    [[-1.45, 0x22d3ee], [1.45, 0xff2bd6]].forEach(([x, c]) => {
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), new THREE.MeshBasicMaterial({ color: c }));
+      tip.position.set(x, 0, 0.76); ship.add(tip);
+    });
+
+    // Scudo (visibile solo con il power-up)
+    const shieldMesh = new THREE.Group();
+    shieldMesh.add(new THREE.Mesh(new THREE.IcosahedronGeometry(1.55, 1), new THREE.MeshBasicMaterial({ color: 0x22d3ee, wireframe: true, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false })));
+    shieldMesh.add(new THREE.Mesh(new THREE.SphereGeometry(1.5, 24, 16), new THREE.MeshBasicMaterial({ color: 0x0891b2, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false })));
+    shieldMesh.visible = false;
+    ship.add(shieldMesh);
+
+    // Anello del magnete
+    const magnetRing = new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.05, 8, 48), new THREE.MeshBasicMaterial({ color: 0xff2bd6, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending }));
+    magnetRing.rotation.x = Math.PI / 2; magnetRing.position.y = -0.55; magnetRing.visible = false;
+    ship.add(magnetRing);
+
+    ship.position.set(0, 0.9, 0);
+
+    /* Salvataggio (crediti, skin, potenziamenti) + negozio */
+    const save = { wallet: 0, skins: ['neon'], skin: 'neon', up: { dur: 0, shield: 0 } };
+    try { const sv = JSON.parse(store.get(LS.save) || '{}'); Object.assign(save, sv); save.up = Object.assign({ dur: 0, shield: 0 }, sv.up || {}); } catch (e) { /* ignora */ }
+    const persist = () => store.set(LS.save, JSON.stringify(save));
+    const SKINS = [
+      { id: 'neon', name: 'Neon', price: 0, css: '#22d3ee', hull: 0x1b2148, e1: 0x67e8f9, e2: 0xff5ce1, flame: 0xff2bd6, light: 0x22d3ee },
+      { id: 'magma', name: 'Magma', price: 200, css: '#fb923c', hull: 0x3a0c14, e1: 0xff8a3d, e2: 0xffd166, flame: 0xff6a00, light: 0xff8a3d },
+      { id: 'toxic', name: 'Toxic', price: 450, css: '#34d399', hull: 0x0b2a1d, e1: 0x34d399, e2: 0xa3e635, flame: 0x34d399, light: 0x34d399 },
+      { id: 'phantom', name: 'Phantom', price: 800, css: '#c084fc', hull: 0x1c1030, e1: 0xc084fc, e2: 0xffffff, flame: 0xa855f7, light: 0xc084fc },
+    ];
+    function applySkin() {
+      const sk = SKINS.find((x) => x.id === save.skin) || SKINS[0];
+      hullMat.color.set(sk.hull); hullMat.emissive.set(sk.hull).multiplyScalar(0.5);
+      edgeCyan.color.set(sk.e1); edgePink.color.set(sk.e2); flameMat.color.set(sk.flame);
+      canopy.material.color.set(sk.e1); canopy.material.emissive.set(sk.e1); shipLight.color.set(sk.light);
+    }
+    const UPCOST = { dur: [150, 300, 500], shield: [400] };
+    function applyUps() { CFG.PU_TIME = 9 + save.up.dur * 2.5; }
+    let shopOpen = false;
+    function card(act, title, desc, btn, mode, css) {
+      return '<div class="rounded-xl border p-3" style="border-color:' + css + '66;background:' + css + '12"><div class="font-display text-sm tracking-widest text-white">' + title + '</div>' +
+        '<div class="mt-1 min-h-[2.2rem] text-xs text-slate-300">' + desc + '</div><button data-act="' + act + '" ' + (mode === 'off' ? 'disabled ' : '') +
+        'class="' + (mode === 'on' ? 'btn-neon' : 'btn-ghost') + ' mt-2 w-full rounded-lg px-3 py-2 text-[11px] font-bold disabled:opacity-40">' + btn + '</button></div>';
+    }
+    function renderShop() {
+      $('shop-wallet').textContent = save.wallet.toLocaleString();
+      let h = SKINS.map((sk) => {
+        const own = save.skins.includes(sk.id), sel = save.skin === sk.id;
+        return card('skin:' + sk.id, sk.name, '<span style="color:' + sk.css + '">&#9650;</span>', own ? (sel ? t('equipped') : t('equip')) : t('buy') + ' · ' + sk.price, sel ? 'off' : (own || save.wallet >= sk.price ? 'on' : 'off'), sk.css);
+      }).join('');
+      [['dur', 'upDur', 'upDurD', '#ff2bd6', 3], ['shield', 'upShield', 'upShieldD', '#22d3ee', 1]].forEach(([k, tt, dd, css, max]) => {
+        const lv = save.up[k], full = lv >= max, cost = UPCOST[k][lv];
+        h += card('up:' + k, t(tt) + ' <span class="text-slate-400">' + t('lvl') + ' ' + lv + '/' + max + '</span>', t(dd), full ? t('maxed') : t('buy') + ' · ' + cost, !full && save.wallet >= cost ? 'on' : 'off', css);
+      });
+      $('shop-list').innerHTML = h;
+    }
+    $('shop-list').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-act]'); if (!b || b.disabled) return;
+      const [kind, id] = b.dataset.act.split(':');
+      Audio.init();
+      if (kind === 'skin') {
+        const sk = SKINS.find((x) => x.id === id);
+        if (!save.skins.includes(id)) { if (save.wallet < sk.price) { Audio.tone(120, 0.2, 'sawtooth', 0.1, 60); return; } save.wallet -= sk.price; save.skins.push(id); Audio.sfx.power(); } else Audio.sfx.click();
+        save.skin = id; applySkin();
+      } else {
+        const cost = UPCOST[id][save.up[id]]; if (cost === undefined || save.wallet < cost) return;
+        save.wallet -= cost; save.up[id]++; applyUps(); Audio.sfx.power();
+      }
+      persist(); renderShop();
+    });
+    applySkin();
+    scene.add(ship);
+
+    // Collider della navicella: sfere in coordinate locali (muso, corpo, ali)
+    const SHIP_COLLIDERS = [
+      { p: new THREE.Vector3(0, 0, -0.75), r: 0.24 },
+      { p: new THREE.Vector3(0, 0, 0.1), r: 0.4 },
+      { p: new THREE.Vector3(-0.95, 0, 0.55), r: 0.2 },
+      { p: new THREE.Vector3(0.95, 0, 0.55), r: 0.2 },
+    ];
+
+    /* =======================================================================
+       7. OGGETTI DI GIOCO — ostacoli (cubi e coni rossi), monete, power-up.
+          Usano un "object pool": gli oggetti usciti di scena vengono riciclati.
+       ======================================================================= */
+    const obstacleMat = new THREE.MeshStandardMaterial({ color: 0x4a0612, emissive: 0xff1744, emissiveIntensity: 0.55, metalness: 0.55, roughness: 0.3, flatShading: true });
+    const obstacleEdge = new THREE.LineBasicMaterial({ color: 0xff6b81 });
+    const GEO = {
+      cube: new THREE.BoxGeometry(1, 1, 1),
+      cone: new THREE.ConeGeometry(0.5, 1, 6, 1),
+      coin: new THREE.TorusGeometry(0.34, 0.1, 8, 20),
+      glow: new THREE.PlaneGeometry(1, 1),
+    };
+    const EDGES = { cube: new THREE.EdgesGeometry(GEO.cube), cone: new THREE.EdgesGeometry(GEO.cone) };
+    const glowMat = new THREE.MeshBasicMaterial({ map: redGlowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+
+    const obstacles = [], coins = [], powerups = [];
+
+    function getObstacle(type) {
+      let o = obstacles.find((x) => !x.active && x.type === type);
+      if (!o) {
+        const group = new THREE.Group();
+        const mesh = new THREE.Mesh(GEO[type], obstacleMat);
+        mesh.castShadow = true; mesh.receiveShadow = true;
+        mesh.add(new THREE.LineSegments(EDGES[type], obstacleEdge));
+        const glow = new THREE.Mesh(GEO.glow, glowMat); glow.rotation.x = -Math.PI / 2;
+        group.add(mesh); scene.add(group); scene.add(glow);
+        o = { type, group, mesh, glow, active: false };
+        obstacles.push(o);
+      }
+      o.active = true; o.group.visible = true; o.glow.visible = true; o.passed = false;
+      return o;
+    }
+
+    const coinMat = new THREE.MeshStandardMaterial({ color: 0xffd166, emissive: 0xfbbf24, emissiveIntensity: 1.1, metalness: 0.9, roughness: 0.25 });
+    function spawnCoin(x, z) {
+      let c = coins.find((k) => !k.active);
+      if (!c) { const mesh = new THREE.Mesh(GEO.coin, coinMat); mesh.castShadow = true; scene.add(mesh); c = { mesh, active: false }; coins.push(c); }
+      c.active = true; c.mesh.visible = true; c.x = x; c.z = z; c.y = 0.95; c.phase = Math.random() * 6;
+      c.mesh.position.set(x, c.y, z);
+    }
+
+    const PU_DEF = {
+      shield: { color: 0x22d3ee, css: '#22d3ee', geo: new THREE.IcosahedronGeometry(0.42, 0) },
+      magnet: { color: 0xff2bd6, css: '#ff2bd6', geo: new THREE.TorusKnotGeometry(0.26, 0.08, 48, 8) },
+      multi: { color: 0x34d399, css: '#34d399', geo: new THREE.OctahedronGeometry(0.45, 0) },
+      nova: { color: 0xfb923c, css: '#fb923c', geo: new THREE.DodecahedronGeometry(0.42, 0) },
+    };
+    function spawnPowerup(type, x, z) {
+      let p = powerups.find((k) => !k.active && k.type === type);
+      if (!p) {
+        const d = PU_DEF[type];
+        const group = new THREE.Group();
+        const core = new THREE.Mesh(d.geo, new THREE.MeshStandardMaterial({ color: d.color, emissive: d.color, emissiveIntensity: 1.4, flatShading: true, metalness: 0.3, roughness: 0.2 }));
+        core.castShadow = true;
+        const halo = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.03, 6, 32), new THREE.MeshBasicMaterial({ color: d.color, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending }));
+        group.add(core, halo); scene.add(group);
+        p = { type, group, core, halo, active: false };
+        powerups.push(p);
+      }
+      p.active = true; p.group.visible = true; p.x = x; p.z = z;
+      p.group.position.set(x, 1.0, z);
+    }
+
+    function clearWorldObjects() {
+      obstacles.forEach((o) => { o.active = false; o.group.visible = false; o.glow.visible = false; });
+      coins.forEach((c) => { c.active = false; c.mesh.visible = false; });
+      powerups.forEach((p) => { p.active = false; p.group.visible = false; });
+    }
+
+    /* =======================================================================
+       8. SISTEMA DI PARTICELLE (scia dei motori, scintille, esplosioni)
+       Un unico THREE.Points con buffer riutilizzati: efficiente anche su mobile.
+       ======================================================================= */
+    const PMAX = 1200;
+    const pPos = new Float32Array(PMAX * 3), pCol = new Float32Array(PMAX * 3);
+    const pVel = new Float32Array(PMAX * 3), pBase = new Float32Array(PMAX * 3);
+    const pLife = new Float32Array(PMAX), pMax = new Float32Array(PMAX);
+    for (let i = 0; i < PMAX; i++) pPos[i * 3 + 1] = -999;
+    const pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+    pGeo.setAttribute('color', new THREE.BufferAttribute(pCol, 3));
+    const particles = new THREE.Points(pGeo, new THREE.PointsMaterial({ size: 0.26, map: particleTex, vertexColors: true, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending }));
+    particles.frustumCulled = false;
+    scene.add(particles);
+    let pCursor = 0;
+    const tmpColor = new THREE.Color();
+    function emit(x, y, z, vx, vy, vz, color, life) {
+      const i = pCursor; pCursor = (pCursor + 1) % PMAX;
+      pPos[i * 3] = x; pPos[i * 3 + 1] = y; pPos[i * 3 + 2] = z;
+      pVel[i * 3] = vx; pVel[i * 3 + 1] = vy; pVel[i * 3 + 2] = vz;
+      tmpColor.set(color);
+      pBase[i * 3] = tmpColor.r; pBase[i * 3 + 1] = tmpColor.g; pBase[i * 3 + 2] = tmpColor.b;
+      pLife[i] = pMax[i] = life;
+    }
+    function burst(x, y, z, colors, count, power) {
+      for (let i = 0; i < count; i++) {
+        const th = Math.random() * Math.PI * 2, ph = Math.acos(rand(-1, 1));
+        const s = rand(0.3, 1) * power;
+        emit(x, y, z, Math.sin(ph) * Math.cos(th) * s, Math.abs(Math.cos(ph)) * s * 0.9 + 1, Math.sin(ph) * Math.sin(th) * s, colors[i % colors.length], rand(0.5, 1.3));
+      }
+    }
+    function updateParticles(dt) {
+      const drag = Math.exp(-2.2 * dt);
+      for (let i = 0; i < PMAX; i++) {
+        if (pLife[i] <= 0) continue;
+        pLife[i] -= dt;
+        const k = i * 3;
+        if (pLife[i] <= 0) { pPos[k + 1] = -999; pCol[k] = pCol[k + 1] = pCol[k + 2] = 0; continue; }
+        pVel[k + 1] -= 4 * dt;                 // leggera gravità
+        pVel[k] *= drag; pVel[k + 1] *= drag; pVel[k + 2] *= drag;
+        pPos[k] += pVel[k] * dt; pPos[k + 1] = Math.max(0.05, pPos[k + 1] + pVel[k + 1] * dt); pPos[k + 2] += pVel[k + 2] * dt;
+        const f = pLife[i] / pMax[i];          // dissolvenza con la vita residua
+        pCol[k] = pBase[k] * f; pCol[k + 1] = pBase[k + 1] * f; pCol[k + 2] = pBase[k + 2] * f;
+      }
+      pGeo.attributes.position.needsUpdate = true;
+      pGeo.attributes.color.needsUpdate = true;
+    }
+
+    /* =======================================================================
+       9. STATO DI GIOCO
+       mode: 'menu' | 'playing' | 'paused' | 'dying' | 'over'
+       ======================================================================= */
+    const CFG = {
+      BASE_SPEED: 28, MAX_SPEED: 86, SPEED_GAIN: 0.8,    // unità/s e accelerazione per secondo
+      SPAWN_Z: -200, DESPAWN_Z: 12,
+      SHIP_ACCEL: 120, SHIP_DAMPING: 8.5, MAX_VX: 18,     // fisica laterale
+      COIN_VALUE: 25, PU_TIME: 9,
+    };
+    const SLOTS = [-5, -2.5, 0, 2.5, 5];
+
+    const state = {
+      mode: 'menu', speed: 14, score: 0, distance: 0, coins: 0, elapsed: 0,
+      best: parseInt(store.get(LS.best) || '0', 10) || 0,
+      shield: false, magnet: 0, multi: 0, invuln: 0,
+      near: 0, themeIdx: 0, spawnAcc: 0, nextGap: 40, dyingT: 0, shake: 0, newRecord: false, nextMilestone: 1000,
+    };
+    const pilot = { x: 0, vx: 0, left: false, right: false, dragging: false, dragStartX: 0, dragShipX: 0, targetX: 0 };
+    let time = 0;
+
+    /* Temi cromatici: ogni 1000 punti il mondo cambia atmosfera (transizione fluida) */
+    const THEMES = [
+      { bg: 0x0a0518, hz: 0x5b0a4f, a: 0x22d3ee, b: 0xff2bd6 },   // synthwave
+      { bg: 0x03140f, hz: 0x0a5b3a, a: 0x34d399, b: 0xfbbf24 },   // tossico
+      { bg: 0x1a0505, hz: 0x7a1a05, a: 0xff6a00, b: 0xff2bd6 },   // inferno
+      { bg: 0x03102a, hz: 0x0a3a7a, a: 0x60a5fa, b: 0xa78bfa },   // ghiaccio
+    ].map((th) => ({ bg: new THREE.Color(th.bg), hz: new THREE.Color(th.hz), a: new THREE.Color(th.a), b: new THREE.Color(th.b) }));
+    function updateTheme(dt) {
+      const th = THEMES[state.themeIdx % THEMES.length], k = Math.min(1, dt * 1.2);
+      scene.background.lerp(th.bg, k); scene.fog.color.lerp(th.bg, k);
+      sky.material.uniforms.horizon.value.lerp(th.hz, k);
+      gateMatC.color.lerp(th.a, k); gateMatM.color.lerp(th.b, k);
+      if (fxPass) { fxPass.uniforms.amt.value = 0.0008 + clamp((state.speed - CFG.BASE_SPEED) / (CFG.MAX_SPEED - CFG.BASE_SPEED), 0, 1) * 0.0035 + state.shake * 0.004; fxPass.uniforms.time.value = time % 100; }
+      // Il bloom si intensifica con la velocità
+      if (bloomPass) bloomPass.strength = (isMobile ? 0.6 : 0.72) + clamp((state.speed - CFG.BASE_SPEED) / (CFG.MAX_SPEED - CFG.BASE_SPEED), 0, 1) * 0.4;
+    }
+
+    const difficulty = () => state.elapsed / 24;   // 0 all'inizio, +1 ogni 30 secondi
+
+    /* =======================================================================
+       10. GENERAZIONE PROCEDURALE DEGLI OSTACOLI
+       Ogni "fila" occupa da 1 a 4 delle 5 corsie: almeno una resta sempre libera.
+       La distanza tra le file si basa sul TEMPO di reazione, che si accorcia
+       con la difficoltà.
+       ======================================================================= */
+    function spawnRow(z) {
+      const d = difficulty();
+      let n = 1;
+      if (Math.random() < Math.min(0.85, 0.35 + d * 0.25)) n++;
+      if (Math.random() < Math.min(0.65, d * 0.22)) n++;
+      if (d > 2 && Math.random() < 0.3) n++;
+      const order = shuffle([0, 1, 2, 3, 4]);
+      const used = order.slice(0, n), free = order.slice(n);
+
+      used.forEach((si) => {
+        const type = Math.random() < 0.55 ? 'cube' : 'cone';
+        const o = getObstacle(type);
+        o.baseX = SLOTS[si] + rand(-0.45, 0.45);
+        o.x = o.baseX; o.z = z + rand(-1.5, 1.5);
+        o.size = type === 'cube' ? rand(1.25, 1.7) : rand(1.8, 2.3);
+        o.phase = rand(0, Math.PI * 2);
+        o.moving = d > 0.5 && Math.random() < Math.min(0.55, (d - 0.5) * 0.22);
+        o.amp = rand(1.1, 2); o.freq = rand(1.1, 2.1);
+        o.spin = rand(0.6, 1.6) * (Math.random() < 0.5 ? -1 : 1);
+        o.mesh.scale.setScalar(o.size);
+        o.mesh.rotation.set(0, Math.random() * 3, 0);
+        o.glow.scale.setScalar(o.size * 2.4);
+      });
+
+      if (free.length && Math.random() < 0.6) {             // scia di monete in una corsia libera
+        const si = free[(Math.random() * free.length) | 0];
+        for (let i = 0; i < 5; i++) spawnCoin(SLOTS[si], z - 2.5 - i * 1.6);
+      }
+      if (free.length && Math.random() < 0.085) {           // power-up raro
+        const types = state.shield ? ['magnet', 'multi', 'nova'] : ['shield', 'magnet', 'multi', 'nova'];
+        const si = free[(Math.random() * free.length) | 0];
+        spawnPowerup(types[(Math.random() * types.length) | 0], SLOTS[si], z);
+      }
+    }
+
+    /* =======================================================================
+       11. COLLISIONI PRECISE
+       - Navicella: 4 sfere in coordinate locali (seguono anche l'inclinazione).
+       - Cubo: test sfera vs OBB (box orientato) portando la sfera nello
+         spazio locale del cubo ruotato.
+       - Cono: test sfera vs cono verticale (raggio variabile con l'altezza).
+       ======================================================================= */
+    const tmpV = new THREE.Vector3(), tmpL = new THREE.Vector3(), invM = new THREE.Matrix4();
+    const shipSpheres = SHIP_COLLIDERS.map((c) => ({ c: new THREE.Vector3(), r: c.r }));
+    function updateShipSpheres() {
+      ship.updateMatrixWorld(true);
+      SHIP_COLLIDERS.forEach((c, i) => { shipSpheres[i].c.copy(c.p); ship.localToWorld(shipSpheres[i].c); });
+    }
+    function sphereHitsObstacle(o, center, r) {
+      invM.copy(o.mesh.matrixWorld).invert();
+      tmpL.copy(center).applyMatrix4(invM);              // centro sfera nello spazio locale (unitario)
+      const rl = r / o.size;                              // raggio nello spazio locale (scala uniforme)
+      if (o.type === 'cube') {
+        const cx = clamp(tmpL.x, -0.5, 0.5), cy = clamp(tmpL.y, -0.5, 0.5), cz = clamp(tmpL.z, -0.5, 0.5);
+        const dx = tmpL.x - cx, dy = tmpL.y - cy, dz = tmpL.z - cz;
+        return dx * dx + dy * dy + dz * dz < rl * rl;
+      }
+      // cono: base a y=-0.5 (raggio 0.5), punta a y=+0.5
+      if (tmpL.y < -0.5 - rl || tmpL.y > 0.5 + rl) return false;
+      const yc = clamp(tmpL.y, -0.5, 0.5);
+      const radiusAtY = 0.5 * (0.5 - yc) * 0.93;          // 0.93: compensa i 6 lati
+      const horiz = Math.hypot(tmpL.x, tmpL.z);
+      return horiz < radiusAtY + rl;
+    }
+    function checkCollisions() {
+      updateShipSpheres();
+      for (const o of obstacles) {
+        if (!o.active || Math.abs(o.z) > 3.5) continue;   // broad-phase: solo gli ostacoli vicini
+        o.group.updateMatrixWorld(true);
+        for (const s of shipSpheres) {
+          if (sphereHitsObstacle(o, s.c, s.r)) { onHit(o); return; }
+        }
+      }
+    }
+
+    function onHit(o) {
+      if (state.invuln > 0) return;
+      if (state.shield) {                                  // lo scudo assorbe l'urto
+        state.shield = false; state.invuln = 1.1; state.shake = 0.5;
+        burst(o.group.position.x, o.group.position.y, o.z, [0xff1744, 0xff6b81, 0x22d3ee], 70, 9);
+        o.active = false; o.group.visible = false; o.glow.visible = false;
+        Audio.sfx.shieldBreak(); toast(t('shieldOff'), '#22d3ee'); renderPowerupHud(true);
+        return;
+      }
+      crash();
+    }
+
+    let lastNear = -9;
+    function nearMiss() {
+      const bonus = 10 * (state.multi > 0 ? 2 : 1);
+      state.score += bonus; state.near++;
+      burst(ship.position.x, 1, 0.5, [0x67e8f9, 0xffffff], 10, 3);
+      Audio.sfx.near();
+      if (time - lastNear > 0.9) { lastNear = time; toast(t('near') + ' +' + bonus, '#67e8f9'); }
+    }
+    function nova() {
+      let n = 0;
+      obstacles.forEach((o) => {
+        if (o.active && o.z < 6) { n++; burst(o.x, 1, o.z, [0xff1744, 0xff6b81, 0xfbbf24], 26, 8); o.active = false; o.group.visible = false; o.glow.visible = false; }
+      });
+      const pts = n * 20 * (state.multi > 0 ? 2 : 1);
+      state.score += pts; state.shake = 0.9;
+      toast(t('novaOn') + (n ? ' +' + pts : ''), '#fb923c'); Audio.sfx.nova();
+    }
+
+    function crash() {
+      try { if (navigator.vibrate) navigator.vibrate([60, 40, 160]); } catch (e) { /* ignora */ }
+      state.mode = 'dying'; state.dyingT = 0; state.shake = 1.2;
+      const p = ship.position;
+      burst(p.x, p.y, p.z, [0xff2bd6, 0x22d3ee, 0xffffff, 0xff1744, 0xfbbf24], 260, 16);
+      ship.visible = false;
+      Audio.stopEngine(); Music.stop(); Audio.sfx.crash();
+      $('btn-pause').classList.add('hidden'); $('btn-pause').classList.remove('flex');
+    }
+
+    /* =======================================================================
+       12. UI / HUD
+       ======================================================================= */
+    const show = (id) => $(id).classList.remove('hidden-screen');
+    const hide = (id) => $(id).classList.add('hidden-screen');
+    let toastTimer = 0;
+    function toast(text, color) {
+      const el = $('toast');
+      el.textContent = text; el.style.color = color || '#fff';
+      el.style.textShadow = '0 0 12px ' + (color || '#fff') + ', 0 0 30px ' + (color || '#fff');
+      el.classList.remove('toast-pop'); void el.offsetWidth; el.classList.add('toast-pop');
+      clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('toast-pop'), 1150);
+    }
+    let lastScoreShown = -1, lastPuKey = '';
+    function updateHud() {
+      const s = Math.floor(state.score);
+      if (s !== lastScoreShown) { $('hud-score').textContent = s.toLocaleString(); lastScoreShown = s; }
+      $('hud-best').textContent = Math.max(state.best, s).toLocaleString();
+      $('hud-coins').textContent = state.coins;
+      $('hud-speed').textContent = Math.round(state.speed * 9.5) + ' km/h';
+      $('hud-speed-bar').style.width = clamp((state.speed - CFG.BASE_SPEED * 0.5) / (CFG.MAX_SPEED - CFG.BASE_SPEED * 0.5), 0, 1) * 100 + '%';
+      renderPowerupHud(false);
+    }
+    function renderPowerupHud(force) {
+      const wrap = $('hud-powerups');
+      const items = [];
+      if (state.shield) items.push({ k: 'shield', f: 1 });
+      if (state.magnet > 0) items.push({ k: 'magnet', f: state.magnet / CFG.PU_TIME });
+      if (state.multi > 0) items.push({ k: 'multi', f: state.multi / CFG.PU_TIME });
+      const key = items.map((i) => i.k).join(',') + lang;
+      if (force || key !== lastPuKey) {
+        lastPuKey = key;
+        wrap.innerHTML = items.map((i) =>
+          '<div class="glass rounded-lg px-3 py-2" data-testid="powerup-' + i.k + '">' +
+          '<div class="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.2em] text-white">' +
+          '<span class="pu-dot" style="background:' + PU_DEF[i.k].css + ';box-shadow:0 0 10px ' + PU_DEF[i.k].css + '"></span>' + t(i.k) + '</div>' +
+          '<div class="mt-1.5 h-1 overflow-hidden rounded-full bg-slate-800"><div data-bar="' + i.k + '" class="h-full rounded-full" style="background:' + PU_DEF[i.k].css + ';width:' + i.f * 100 + '%"></div></div></div>'
+        ).join('');
+      } else {
+        items.forEach((i) => { const b = wrap.querySelector('[data-bar="' + i.k + '"]'); if (b) b.style.width = i.f * 100 + '%'; });
+      }
+    }
+    function updateMuteIcon() {
+      $('icon-sound').classList.toggle('hidden', Audio.muted);
+      $('icon-muted').classList.toggle('hidden', !Audio.muted);
+    }
+
+    /* =======================================================================
+       13. TRANSIZIONI DI STATO — avvio, pausa, game over, menu
+       ======================================================================= */
+    function startGame() {
+      if (!assetsReady) return;
+      Audio.init(); Audio.sfx.start(); Audio.startEngine(); Music.stop(); Music.start();
+      clearWorldObjects();
+      Object.assign(state, {
+        mode: 'playing', speed: CFG.BASE_SPEED, score: 0, distance: 0, coins: 0, elapsed: 0,
+        shield: false, magnet: 0, multi: 0, invuln: 0, near: 0, themeIdx: 0, spawnAcc: 0, nextGap: CFG.BASE_SPEED * 1.6,
+        dyingT: 0, shake: 0, newRecord: false, nextMilestone: 1000,
+      });
+      pilot.x = 0; pilot.vx = 0; pilot.dragging = false; applyUps(); state.shield = save.up.shield > 0;
+      ship.visible = true;
+      lastScoreShown = -1;
+      hide('menu'); hide('gameover'); hide('pause'); show('hud');
+      $('btn-pause').classList.remove('hidden'); $('btn-pause').classList.add('flex');
+      renderPowerupHud(true); updateHud();
+      toast(t('go'), '#67e8f9');
+    }
+    function showGameOver() {
+      state.mode = 'over';
+      const s = Math.floor(state.score);
+      state.newRecord = s > state.best;
+      if (state.newRecord) { state.best = s; store.set(LS.best, s); Audio.sfx.record(); }
+      $('final-score').textContent = s.toLocaleString();
+      $('final-best').textContent = state.best.toLocaleString();
+      const earned = state.coins * 3 + Math.floor(s / 200); save.wallet += earned; persist(); lastEarned = earned;
+      $('final-coins').textContent = state.coins + ' · +' + earned + ' ' + t('earned');
+      $('final-distance').textContent = Math.floor(state.distance).toLocaleString() + ' m';
+      $('new-record').classList.toggle('hidden', !state.newRecord);
+      $('menu-best').textContent = state.best.toLocaleString();
+      hide('hud'); show('gameover');
+      setTimeout(() => $('btn-retry').focus({ preventScroll: true }), 50);
+      offerReward();
+    }
+    function togglePause(force) {
+      if (state.mode === 'playing' && force !== false) { state.mode = 'paused'; show('pause'); if (Audio.engine) Audio.engine.g.gain.setTargetAtTime(0.0001, Audio.ctx.currentTime, 0.05); }
+      else if (state.mode === 'paused' && force !== true) { state.mode = 'playing'; hide('pause'); clock.getDelta(); if (Audio.engine) Audio.engine.g.gain.setTargetAtTime(0.05, Audio.ctx.currentTime, 0.1); }
+    }
+    function goMenu() {
+      state.mode = 'menu'; hideReward(); state.themeIdx = 0; clearWorldObjects(); ship.visible = true;
+      hide('gameover'); hide('hud'); hide('pause'); show('menu');
+      $('menu-best').textContent = state.best.toLocaleString();
+    }
+
+    /* =======================================================================
+       14. GESTIONE DEGLI EVENTI — tastiera, mouse/touch (Pointer Events), UI
+       ======================================================================= */
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', ' '].includes(k)) e.preventDefault();
+      if (k === 'arrowleft' || k === 'a') { pilot.left = true; pilot.dragging = false; }
+      if (k === 'arrowright' || k === 'd') { pilot.right = true; pilot.dragging = false; }
+      if ((k === ' ' || k === 'enter') && !e.repeat) {
+        if (shopOpen) { /* nel negozio Spazio/Invio non avviano la partita */ }
+        else if (state.mode === 'over') startWithAd();
+        else if (state.mode === 'menu') startGame();
+        else if (state.mode === 'paused') togglePause(false);
+      }
+      if (k === 'escape' && shopOpen) { shopOpen = false; hide('shop'); return; }
+      if ((k === 'p' || k === 'escape') && !e.repeat) togglePause();
+      if (k === 'm' && !e.repeat) { Audio.init(); Audio.setMuted(!Audio.muted); updateMuteIcon(); }
+    });
+    window.addEventListener('keyup', (e) => {
+      const k = e.key.toLowerCase();
+      if (k === 'arrowleft' || k === 'a') pilot.left = false;
+      if (k === 'arrowright' || k === 'd') pilot.right = false;
+    });
+    window.addEventListener('blur', () => { pilot.left = pilot.right = false; });
+
+    // Trascinamento: lo spostamento orizzontale del puntatore diventa una posizione "obiettivo"
+    stage.addEventListener('pointerdown', (e) => {
+      if (state.mode !== 'playing') return;
+      pilot.dragging = true; pilot.dragStartX = e.clientX; pilot.dragShipX = pilot.x; pilot.targetX = pilot.x;
+      try { stage.setPointerCapture(e.pointerId); } catch (err) { /* ignora */ }
+    });
+    stage.addEventListener('pointermove', (e) => {
+      if (!pilot.dragging) return;
+      const sens = (TRACK_HALF * 2 * 1.5) / Math.min(window.innerWidth, 900);
+      pilot.targetX = clamp(pilot.dragShipX + (e.clientX - pilot.dragStartX) * sens, -TRACK_HALF, TRACK_HALF);
+    });
+    const endDrag = () => { pilot.dragging = false; };
+    stage.addEventListener('pointerup', endDrag);
+    stage.addEventListener('pointercancel', endDrag);
+
+    $('btn-play').addEventListener('click', () => startGame());
+    $('btn-shop').addEventListener('click', (e) => { e.currentTarget.blur(); Audio.init(); Audio.sfx.click(); shopOpen = true; renderShop(); show('shop'); });
+    $('btn-shop-close').addEventListener('click', (e) => { e.currentTarget.blur(); Audio.init(); Audio.sfx.click(); shopOpen = false; hide('shop'); });
+    /* Pubblicità (AdSense H5 Games Ads): solo nei punti di passaggio, mai durante la partita */
+    let rewardShow = null, lastEarned = 0, adBusy = false;
+    const adReady = () => !!(window.adsbygoogle && window.adsbygoogle.loaded);
+    const adAudio = (on) => { if (Audio.master) Audio.master.gain.value = on && !Audio.muted ? 0.7 : 0; };
+    function hideReward() { rewardShow = null; $('btn-double').classList.add('hidden'); }
+    function offerReward() {                       // chiamata al Game Over: mostra il pulsante solo se c'è un video disponibile
+      hideReward();
+      if (!adReady() || lastEarned <= 0) return;
+      try {
+        adBreak({
+          type: 'reward', name: 'double-credits',
+          beforeReward: (showAdFn) => { rewardShow = showAdFn; $('btn-double').classList.remove('hidden'); },
+          beforeAd: () => adAudio(false), afterAd: () => adAudio(true),
+          adViewed: () => {
+            save.wallet += lastEarned; persist(); Audio.sfx.power();
+            $('final-coins').textContent = state.coins + ' · +' + lastEarned * 2 + ' ' + t('earned'); hideReward();
+          },
+          adDismissed: () => {}, adBreakDone: () => {},
+        });
+      } catch (e) { /* ignora */ }
+    }
+    function startWithAd() {                       // annuncio a schermo intero tra una partita e l'altra
+      if (adBusy) return;
+      if (!adReady()) { startGame(); return; }     // adblock / script non caricato: si riparte subito
+      adBusy = true; hideReward();
+      let shown = false, done = false;
+      const go = () => { if (done) return; done = true; adBusy = false; adAudio(true); startGame(); };
+      setTimeout(() => { if (!shown) go(); }, 1200);   // nessun annuncio disponibile: non far aspettare il giocatore
+      try {
+        adBreak({ type: 'next', name: 'restart', beforeAd: () => { shown = true; adAudio(false); }, afterAd: () => adAudio(true), adBreakDone: go });
+      } catch (e) { go(); }
+    }
+    $('btn-double').addEventListener('click', () => { if (rewardShow) { const f = rewardShow; hideReward(); f(); } });
+    $('btn-retry').addEventListener('click', () => startWithAd());
+    $('btn-menu').addEventListener('click', () => { Audio.init(); Audio.sfx.click(); goMenu(); });
+    $('btn-resume').addEventListener('click', () => togglePause(false));
+    $('btn-pause').addEventListener('click', (e) => { e.currentTarget.blur(); togglePause(true); });
+    $('btn-mute').addEventListener('click', (e) => { e.currentTarget.blur(); Audio.init(); Audio.setMuted(!Audio.muted); updateMuteIcon(); Audio.sfx.click(); });
+    $('lang-it').addEventListener('click', (e) => { e.currentTarget.blur(); setLang('it'); });
+    $('lang-en').addEventListener('click', (e) => { e.currentTarget.blur(); setLang('en'); });
+    $('btn-fullscreen').addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      const d = document;
+      if (d.fullscreenElement) d.exitFullscreen && d.exitFullscreen();
+      else { const el = d.documentElement; (el.requestFullscreen || el.webkitRequestFullscreen || function () {}).call(el); }
+    });
+
+    // La pagina che ospita il gioco (iframe) può cambiare lingua via postMessage
+    window.addEventListener('message', (e) => { if (e.data && e.data.type === 'neon-runner-lang') setLang(e.data.lang); });
+
+    // Pausa automatica se la scheda viene nascosta
+    document.addEventListener('visibilitychange', () => { if (document.hidden && state.mode === 'playing') togglePause(true); });
+
+    function onResize() {
+      const w = window.innerWidth, h = window.innerHeight;
+      camera.aspect = w / h; camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      if (composer) { composer.setSize(w, h); if (bloomPass) bloomPass.resolution.set(w, h); }
+    }
+    window.addEventListener('resize', onResize);
+
+    /* =======================================================================
+       15. FISICA DELLA NAVICELLA
+       - Tastiera: accelerazione costante + smorzamento esponenziale (attrito).
+       - Trascinamento: molla critica verso la posizione obiettivo.
+       - Integrazione di Eulero semi-implicita: v += a·dt ; x += v·dt.
+       ======================================================================= */
+    function updatePilot(dt, autopilot) {
+      let ax;
+      if (autopilot) {
+        const target = Math.sin(time * 0.55) * 3 + Math.sin(time * 1.3) * 0.8;
+        ax = 40 * (target - pilot.x) - 12 * pilot.vx;
+      } else if (pilot.dragging) {
+        const k = 160, c = 2 * Math.sqrt(k);              // molla con smorzamento critico
+        ax = k * (pilot.targetX - pilot.x) - c * pilot.vx;
+      } else {
+        const input = (pilot.right ? 1 : 0) - (pilot.left ? 1 : 0);
+        ax = input * CFG.SHIP_ACCEL - pilot.vx * CFG.SHIP_DAMPING;
+      }
+      pilot.vx = clamp(pilot.vx + ax * dt, -CFG.MAX_VX, CFG.MAX_VX);
+      pilot.x += pilot.vx * dt;
+      if (Math.abs(pilot.x) > TRACK_HALF) { pilot.x = Math.sign(pilot.x) * TRACK_HALF; pilot.vx = 0; }   // urto morbido coi bordi
+
+      ship.position.x = pilot.x;
+      ship.position.y = 0.9 + Math.sin(time * 3.2) * 0.06;              // fluttuazione
+      ship.rotation.z = clamp(-pilot.vx * 0.05, -0.65, 0.65);            // rollio in virata
+      ship.rotation.y = clamp(-pilot.vx * 0.018, -0.25, 0.25);           // imbardata
+      ship.rotation.x = Math.sin(time * 2.1) * 0.03;
+    }
+
+    /* =======================================================================
+       16. AGGIORNAMENTO DEL MONDO (scorrimento, ostacoli, monete, power-up)
+       Il mondo si muove verso +Z alla velocità corrente: la navicella resta a z=0.
+       ======================================================================= */
+    function updateWorld(dt) {
+      const move = state.speed * dt;
+
+      // Scorrimento della griglia: si sposta l'offset della texture
+      gridMap.offset.y += move / CELL; gridEmis.offset.y = gridMap.offset.y;
+      if (gridMap.offset.y > 1000) { gridMap.offset.y -= 1000; gridEmis.offset.y = gridMap.offset.y; }
+
+      for (const g of gates) { g.position.z += move; if (g.position.z > 16) g.position.z -= GATE_SPACING * GATE_COUNT; }
+      for (const b of city) { b.position.z += move; if (b.position.z > 30) placeBuilding(b, -320 - rand(0, 20)); }
+      for (const m of streaks) {
+        m.position.z += move * 1.7; m.scale.z = 0.6 + state.speed / 22;
+        if (m.position.z > 14) m.position.set(rand(-18, 18), rand(0.3, 8), -130 - rand(0, 20));
+      }
+      planet.rotation.y += dt * 0.02; pRing.rotation.z += dt * 0.004;
+
+      obstacleMat.emissiveIntensity = 0.5 + Math.sin(time * 5) * 0.18;   // pulsazione
+
+      for (const o of obstacles) {
+        if (!o.active) continue;
+        o.z += move;
+        o.x = o.moving ? clamp(o.baseX + Math.sin(time * o.freq + o.phase) * o.amp, -TRACK_HALF, TRACK_HALF) : o.baseX;
+        const y = o.type === 'cube' ? 1.0 + Math.sin(time * 2 + o.phase) * 0.22 : o.size / 2 + 0.12 + Math.sin(time * 2.4 + o.phase) * 0.12;
+        o.group.position.set(o.x, y, o.z);
+        if (o.type === 'cube') { o.mesh.rotation.y += o.spin * dt; o.mesh.rotation.x += o.spin * 0.6 * dt; }
+        else o.mesh.rotation.y += o.spin * dt;
+        o.glow.position.set(o.x, 0.03, o.z);
+        if (!o.passed && o.z > 1.2) { o.passed = true; if (state.mode === 'playing' && state.invuln <= 0 && Math.abs(o.x - pilot.x) < 1.9) nearMiss(); }
+        if (o.z > CFG.DESPAWN_Z) { o.active = false; o.group.visible = false; o.glow.visible = false; }
+      }
+
+      const playing = state.mode === 'playing';
+      for (const c of coins) {
+        if (!c.active) continue;
+        c.z += move;
+        if (playing && state.magnet > 0) {                 // magnete: attrazione verso la navicella
+          const dx = pilot.x - c.x, dz = -c.z;
+          if (dx * dx + dz * dz < 110) { c.x += dx * Math.min(1, dt * 9); c.z += dz * Math.min(1, dt * 7); }
+        }
+        c.mesh.position.set(c.x, c.y + Math.sin(time * 4 + c.phase) * 0.1, c.z);
+        c.mesh.rotation.y += dt * 4;
+        if (playing) {
+          const dx = c.x - ship.position.x, dy = c.mesh.position.y - ship.position.y, dz = c.z;
+          if (dx * dx + dy * dy + dz * dz < 1.35) {
+            c.active = false; c.mesh.visible = false;
+            state.coins++; state.score += CFG.COIN_VALUE * (state.multi > 0 ? 2 : 1);
+            burst(c.x, c.mesh.position.y, c.z, [0xfbbf24, 0xffe08a], 14, 4);
+            Audio.sfx.coin();
+            const el = $('hud-score'); el.classList.remove('score-bump'); void el.offsetWidth; el.classList.add('score-bump');
+            continue;
+          }
+        }
+        if (c.z > CFG.DESPAWN_Z) { c.active = false; c.mesh.visible = false; }
+      }
+
+      for (const p of powerups) {
+        if (!p.active) continue;
+        p.z += move;
+        p.group.position.set(p.x, 1.0 + Math.sin(time * 3) * 0.15, p.z);
+        p.core.rotation.y += dt * 2.5; p.core.rotation.x += dt * 1.5;
+        p.halo.rotation.x = time * 1.7; p.halo.rotation.y = time * 1.1;
+        if (playing) {
+          const dx = p.x - ship.position.x, dz = p.z;
+          if (dx * dx + dz * dz < 2.1) {
+            p.active = false; p.group.visible = false;
+            if (p.type === 'shield') { state.shield = true; toast(t('shieldOn'), '#22d3ee'); }
+            if (p.type === 'magnet') { state.magnet = CFG.PU_TIME; toast(t('magnetOn'), '#ff2bd6'); }
+            if (p.type === 'multi') { state.multi = CFG.PU_TIME; toast(t('multiOn'), '#34d399'); }
+            if (p.type === 'nova') nova();
+            burst(p.x, 1, p.z, [PU_DEF[p.type].color, 0xffffff], 40, 7);
+            Audio.sfx.power(); renderPowerupHud(true);
+            continue;
+          }
+        }
+        if (p.z > CFG.DESPAWN_Z) { p.active = false; p.group.visible = false; }
+      }
+    }
+
+    /* =======================================================================
+       17. CAMERA E LUCI DINAMICHE
+       ======================================================================= */
+    function updateCamera(dt) {
+      const portrait = camera.aspect < 1;
+      const baseZ = portrait ? 7 + (1 - camera.aspect) * 9 : 7;
+      const baseY = portrait ? 3.6 + (1 - camera.aspect) * 2.2 : 3.1;
+      camera.position.x += (pilot.x * 0.55 - camera.position.x) * Math.min(1, dt * 5);
+      camera.position.y = baseY; camera.position.z = baseZ;
+      if (state.shake > 0) {
+        camera.position.x += rand(-1, 1) * state.shake * 0.35;
+        camera.position.y += rand(-1, 1) * state.shake * 0.25;
+        state.shake = Math.max(0, state.shake - dt * 1.8);
+      }
+      camera.lookAt(pilot.x * 0.35, 1.0, -9);
+      camera.rotateZ(clamp(-pilot.vx * 0.0035, -0.06, 0.06));
+      const sp = clamp((state.speed - CFG.BASE_SPEED) / (CFG.MAX_SPEED - CFG.BASE_SPEED), 0, 1);
+      const fov = 62 + sp * 14;                             // FOV si allarga con la velocità
+      if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
+
+      // La PointLight segue la navicella (illuminazione dinamica)
+      shipLight.position.set(ship.position.x, ship.position.y + 1.4, ship.position.z - 0.6);
+      engineLight.position.set(ship.position.x, ship.position.y, 1.9);
+      engineLight.intensity = ship.visible ? 0.9 + Math.random() * 0.4 : 0;
+      shipLight.intensity = ship.visible ? 1.8 : Math.max(0, shipLight.intensity - dt * 3);
+      // La luce delle ombre segue la navicella così le ombre restano nitide vicino al giocatore
+      sunLight.position.set(ship.position.x + 6, 14, 8);
+      sunLight.target.position.set(ship.position.x, 0, -4);
+    }
+
+    function updateShipFx(dt) {
+      // Fiamme dei motori: lunghezza legata alla velocità + tremolio
+      const fl = 0.6 + state.speed / 45;
+      flames.forEach((f) => { f.scale.set(1, 1, fl * (0.85 + Math.random() * 0.3)); });
+      // Scia di particelle
+      if (ship.visible) {
+        for (const sx of [-0.32, 0.32]) {
+          const wx = ship.position.x + sx * Math.cos(ship.rotation.z);
+          const wy = ship.position.y + sx * Math.sin(ship.rotation.z);
+          if (Math.random() < 0.6) emit(wx + rand(-0.05, 0.05), wy + rand(-0.05, 0.05), 1.3, rand(-0.3, 0.3), rand(-0.1, 0.3), 6 + state.speed * 0.25, Math.random() < 0.5 ? 0x9c1a83 : 0x15808f, rand(0.2, 0.38));
+        }
+      }
+      shieldMesh.visible = state.shield && ship.visible;
+      if (shieldMesh.visible) { shieldMesh.rotation.y += dt * 0.8; shieldMesh.rotation.x += dt * 0.4; shieldMesh.scale.setScalar(1 + Math.sin(time * 6) * 0.03); }
+      magnetRing.visible = state.magnet > 0 && ship.visible;
+      if (magnetRing.visible) { const s = 1 + ((time * 1.5) % 1) * 0.6; magnetRing.scale.set(s, s, s); magnetRing.material.opacity = 0.9 * (1 - ((time * 1.5) % 1)); }
+      // Lampeggio durante l'invulnerabilità
+      if (state.mode === 'playing') ship.visible = state.invuln > 0 ? Math.floor(time * 18) % 2 === 0 : true;
+    }
+
+    /* =======================================================================
+       18. LOOP DI GIOCO (requestAnimationFrame)
+       Ad ogni frame il browser chiama loop():
+         1) calcola dt (secondi dal frame precedente, limitato a 50 ms per
+            evitare salti dopo un cambio scheda);
+         2) aggiorna la logica secondo lo stato (velocità, spawn, punteggio,
+            fisica, collisioni);
+         3) aggiorna camera/luci/effetti;
+         4) renderizza la scena (con bloom se disponibile).
+       Tutto il movimento è moltiplicato per dt: il gioco ha la stessa
+       velocità a 30, 60 o 144 FPS.
+       ======================================================================= */
+    const clock = new THREE.Clock();
+    function loop() {
+      requestAnimationFrame(loop);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      if (state.mode !== 'paused') {
+        time += dt;
+        sunMat.uniforms.uTime.value = time;
+
+        if (state.mode === 'playing') {
+          state.elapsed += dt;
+          // Velocità progressiva fino al massimo
+          state.speed = Math.min(CFG.MAX_SPEED, CFG.BASE_SPEED + state.elapsed * CFG.SPEED_GAIN);
+          updatePilot(dt, false);
+
+          // Generazione procedurale: una nuova fila quando si è percorsa la distanza "nextGap"
+          state.spawnAcc += state.speed * dt;
+          if (state.spawnAcc >= state.nextGap) {
+            state.spawnAcc = 0;
+            spawnRow(CFG.SPAWN_Z);
+            const reaction = rand(0.75, 1.15) * Math.max(0.42, 1 - difficulty() * 0.11);   // secondi tra le file
+            state.nextGap = Math.max(11, state.speed * reaction);
+          }
+
+          // Punteggio: cresce con la distanza percorsa (x2 col power-up)
+          const mult = state.multi > 0 ? 2 : 1;
+          state.score += state.speed * dt * 0.5 * mult;
+          state.distance += state.speed * dt;
+          if (state.score >= state.nextMilestone) { state.nextMilestone += 1000; state.themeIdx++; toast(t('faster'), '#ff2bd6'); Audio.sfx.levelUp(); }
+
+          // Timer dei power-up
+          state.magnet = Math.max(0, state.magnet - dt);
+          state.multi = Math.max(0, state.multi - dt);
+          state.invuln = Math.max(0, state.invuln - dt);
+
+          Audio.updateEngine(state.speed);
+        } else if (state.mode === 'menu') {
+          state.speed += (14 - state.speed) * Math.min(1, dt * 2);
+          updatePilot(dt, true);
+        } else if (state.mode === 'dying') {
+          state.speed *= Math.exp(-2.5 * dt);              // il mondo rallenta dopo lo schianto
+          state.dyingT += dt;
+          if (state.dyingT > 1.15) showGameOver();
+        } else if (state.mode === 'over') {
+          state.speed += (5 - state.speed) * Math.min(1, dt * 1.5);
+        }
+
+        updateWorld(dt); updateTheme(dt);
+        if (state.mode === 'playing') checkCollisions();
+        updateShipFx(dt);
+        updateParticles(dt);
+        if (state.mode === 'playing') updateHud();
+      }
+
+      updateCamera(dt);
+      if (composer) composer.render(); else renderer.render(scene, camera);
+    }
+
+    /* =======================================================================
+       19. AVVIO
+       ======================================================================= */
+    $('menu-best').textContent = state.best.toLocaleString();
+    updateMuteIcon();
+    applyLang();
+    onResize();
+    loop();
+    // Il menu diventa interattivo dopo il primo frame (shader compilati)
+    requestAnimationFrame(() => {
+      assetsReady = true;
+      $('btn-play').disabled = false;
+      $('play-label').textContent = t('play');
+      try { window.focus(); } catch (e) { /* ignora */ }
+    });
+
+    // Piccola API di debug (utile per test automatici)
+    window.NeonRunner = {
+      get mode() { return state.mode; },
+      get score() { return Math.floor(state.score); },
+      start: startGame,
+      // Test: piazza un ostacolo davanti alla navicella (verifica collisioni)
+      spawnObstacleAhead(type, dz) {
+        const o = getObstacle(type || 'cube');
+        o.baseX = o.x = pilot.x; o.z = -(dz || 25); o.size = 1.5; o.phase = 0; o.moving = false; o.spin = 1;
+        o.mesh.scale.setScalar(o.size); o.glow.scale.setScalar(o.size * 2.4);
+      },
+    };
+  })();
+  </script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"7f7b0fd8732c4326aae4b9d58d5c514a","spa":2}' crossorigin="anonymous"></script>
+</body>
+</html>
